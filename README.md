@@ -77,11 +77,10 @@ Because the game uses JavaScript ES Modules, run it through a local HTTP server 
 
 1. Download or clone this repository.
 2. Open a terminal in the project folder.
-3. Start a local server:
+3. 3. Start a local server:
 
    ```bash
    python -m http.server 8765
-   ```
 
 4. Open this address in your browser:
 
@@ -129,9 +128,12 @@ To reset the game's locally saved data:
 3. Run:
 
    ```javascript
+   3. Run:
+
+   
    localStorage.removeItem('failure_detective_v2');
    location.reload();
-   ```
+   
 
 This clears the saved profiles, progress, rewards, and local leaderboard data for the current site in that browser.
 
