@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Failure Detective — 5-Level Mystery Game</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,600;6..72,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to game content</a>
+
+  <!-- Top Desk Bar -->
+  <header id="game-hud" class="hud" hidden>
+    <div class="hud-inner">
+      <div class="hud-brand">
+        <button type="button" class="brand-home" data-go="levels" aria-label="Go to Levels Map">
+          <span class="brand-name">Failure Detective</span>
+          <span class="brand-sub" id="hud-level-tag">Levels Map</span>
+        </button>
+      </div>
+
+      <!-- Case steps (shown only when inside Level 2: Sugar Mill) -->
+      <nav class="step-nav" id="sugar-nav" aria-label="Sugar Mill steps" hidden>
+        <ol class="step-list" id="phase-nav">
+          <li><button type="button" class="step-btn" data-screen="briefing">1. Talk</button></li>
+          <li><button type="button" class="step-btn" data-screen="site">2. Mill</button></li>
+          <li><button type="button" class="step-btn" data-screen="lab">3. Lab</button></li>
+          <li><button type="button" class="step-btn" data-screen="board">4. Board</button></li>
+          <li><button type="button" class="step-btn" data-screen="report">5. Report</button></li>
+        </ol>
+      </nav>
+
+      <!-- Global Nav (shown on Levels & Leaderboard) -->
+      <nav class="step-nav" id="main-nav" aria-label="Game sections">
+        <ol class="step-list">
+          <li><button type="button" class="step-btn" data-screen="levels">Levels</button></li>
+          <li><button type="button" class="step-btn" data-screen="leaderboard">Leaderboard &amp; Badges</button></li>
+        </ol>
+      </nav>
+
+      <div class="hud-right">
+        <button type="button" class="hud-stat hud-money-btn" id="hud-coins" title="Your Wallet Money — click to buy a Hint for ₹100" aria-label="Wallet money">₹0</button>
+        <span class="hud-stat" id="hud-hints" title="Free Hint Tokens">💡 2</span>
+        <span class="hud-stat" id="hud-budget" title="Lab money left for current case" hidden>Lab: ₹10,000</span>
+        <button type="button" class="icon-btn btn-team-pill" id="btn-team-open" aria-label="Team Up co-op squad">🤝 Team Up</button>
+        <button type="button" class="icon-btn" id="btn-notes" aria-label="Simple guide">Guide</button>
+        <button type="button" class="icon-btn" id="btn-sound" aria-pressed="true" aria-label="Toggle sound">Sound</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Active Team Turn Bar (shown only when Team Up mode is active inside a level) -->
+  <div id="team-bar" class="team-bar" hidden>
+    <div class="team-bar-inner">
+      <div class="team-bar-left">
+        <span class="team-chip" id="team-bar-name">TEAM</span>
+        <span id="team-turn-text">Turn: Player 1</span>
+      </div>
+      <div class="team-bar-actions">
+        <button type="button" class="btn-tiny" id="btn-next-turn">Next Teammate →</button>
+        <button type="button" class="btn-tiny" id="btn-team-notes">Team Notes (<span id="team-note-count">0</span>)</button>
+      </div>
+    </div>
+  </div>
+
+  <main id="main-content">
+    <!-- COVER -->
+    <section id="screen-title" class="screen screen-cover" aria-labelledby="title-heading">
+      <div class="cover-bg" aria-hidden="true"></div>
+      <div class="cover-folder">
+        <div class="folder-tab">5 LEVELS · SOLO &amp; TEAM CO-OP</div>
+        <h1 id="title-heading" class="cover-title">Failure Detective</h1>
+        <p class="cover-sub">Solve why things broke — save honest workers</p>
+        <p class="cover-lead">
+          Play <strong>5 mystery levels</strong> across garages, a sugar mill, a chemical plant, a power station, and a town bridge. Earn <strong>Money (₹), XP &amp; badges</strong>, climb the <strong>leaderboard</strong> with friends, or <strong>Team Up</strong> to solve puzzles together!
+        </p>
+        <div class="cover-wallet-pill" id="cover-wallet-pill">💰 Your Wallet: <strong>₹0</strong></div>
+        <div class="cover-player-row">
+          <label for="cover-player-name"><strong>Your detective name:</strong></label>
+          <input id="cover-player-name" type="text" maxlength="20" placeholder="e.g., Krishna">
+        </div>
+        <div class="cover-actions">
+          <button type="button" class="btn-primary btn-lg" id="btn-start">Start Playing →</button>
+          <button type="button" class="btn-secondary" id="btn-cover-team">🤝 Team Up</button>
+          <button type="button" class="btn-secondary" id="btn-title-notes">Simple Guide</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEVELS MAP -->
+    <section id="screen-levels" class="screen" hidden aria-labelledby="levels-heading">
+      <div class="page-sheet page-wide">
+        <div class="page-head">
+          <div>
+            <p class="page-kicker">Campaign Map</p>
+            <h2 id="levels-heading" tabindex="-1">Choose a Mystery Level</h2>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn-secondary" data-go="leaderboard">🏆 Leaderboard &amp; Badges</button>
+            <button type="button" class="btn-primary" id="btn-levels-team">🤝 Team Up Mode</button>
+          </div>
+        </div>
+
+        <!-- Player Profile + XP Progress Card -->
+        <div class="profile-banner" id="profile-banner"></div>
+
+        <!-- 5 Levels Grid -->
+        <div class="levels-grid" id="levels-grid"></div>
+      </div>
+    </section>
+
+    <!-- FULL INTERACTIVE CASE SCREEN (Levels 1, 3, 4, 5) -->
+    <section id="screen-quick-case" class="screen" hidden aria-labelledby="qc-heading">
+      <div class="page-sheet page-wide">
+        <div class="page-head">
+          <div>
+            <p class="page-kicker" id="qc-kicker">Level 1</p>
+            <h2 id="qc-heading" tabindex="-1">Case Title</h2>
+          </div>
+          <button type="button" class="btn-secondary" data-go="levels">← All Levels</button>
+        </div>
+        <div id="qc-body"></div>
+      </div>
+    </section>
+
+    <!-- LEADERBOARD & BADGES -->
+    <section id="screen-leaderboard" class="screen" hidden aria-labelledby="lb-heading">
+      <div class="page-sheet page-wide">
+        <div class="page-head">
+          <div>
+            <p class="page-kicker">Rankings &amp; Rewards</p>
+            <h2 id="lb-heading" tabindex="-1">Leaderboard &amp; Your Badges</h2>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn-secondary" id="btn-switch-player">Switch / Add Player</button>
+            <button type="button" class="btn-primary" data-go="levels">← Back to Levels</button>
+          </div>
+        </div>
+
+        <div class="lb-tabs" role="tablist" aria-label="Leaderboard view">
+          <button type="button" class="btn-chip is-active" id="tab-solo" role="tab" aria-selected="true">Solo Players</button>
+          <button type="button" class="btn-chip" id="tab-team" role="tab" aria-selected="false">Team Squads</button>
+        </div>
+
+        <div class="lb-grid">
+          <div class="lb-table-card" id="lb-table-wrap"></div>
+          <div class="badges-card">
+            <h3 style="margin:0 0 0.7rem; font-family:var(--font-serif);">Your Trophy Badges</h3>
+            <div class="badges-grid" id="badges-grid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LEVEL 2: SUGAR MILL (FULL CASE) ============ -->
+    <!-- 1. BRIEFING -->
+    <section id="screen-briefing" class="screen" hidden aria-labelledby="briefing-heading">
+      <div class="page-sheet">
+        <div class="page-head">
+          <div>
+            <p class="page-kicker">Level 2 · Part 1 of 5 · The Mill Office</p>
+            <h2 id="briefing-heading" tabindex="-1">Mr. Deshmukh wants someone blamed</h2>
+          </div>
+          <button type="button" class="btn-primary" data-go="site">Walk to the crusher room →</button>
+        </div>
+
+        <div class="briefing-grid">
+          <figure class="photo-card">
+            <img src="assets/owner_portrait.jpg" alt="Rajesh Deshmukh, sugar mill owner looking tense and impatient">
+            <figcaption>
+              <strong>Rajesh Deshmukh</strong>
+              <span>Owner, Sahyadri Sugar Works</span>
+            </figcaption>
+          </figure>
+
+          <div class="dialogue-col">
+            <div class="dialogue-log" id="briefing-log"></div>
+            <div class="question-block">
+              <p class="small-heading">Ask him a quick question:</p>
+              <div class="question-list" id="briefing-questions"></div>
+            </div>
+            <div id="briefing-notes-strip" class="sticky-note" hidden>
+              <strong>Scribbled notes:</strong>
+              <ul id="briefing-hints-list"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. SITE VISIT -->
+    <section id="screen-site" class="screen" hidden aria-labelledby="site-heading">
+      <div class="page-sheet page-wide">
+        <div class="page-head">
+          <div>
+            <p class="page-kicker">Level 2 · Part 2 of 5 · The Crusher Room</p>
+            <h2 id="site-heading" tabindex="-1">Look around and collect clues</h2>
+          </div>
+          <div class="page-actions">
+            <span class="progress-text" id="site-progress">0 / 6 found</span>
+            <button type="button" class="btn-primary" data-go="lab">Take parts to the lab →</button>
+          </div>
+        </div>
+
+        <div class="scene-frame" role="group" aria-label="Crusher room scene with six clickable clues">
+          <img src="assets/site_sugar_mill.jpg" alt="Inside the Sahyadri Sugar Works crusher bay with the broken steel drive shaft on wooden blocks, ledger and blueprint on the wooden table, and wall power meter cabinet." class="scene-img">
+          <div id="hotspot-layer" class="hotspot-layer"></div>
+        </div>
+
+        <div class="desk-strip">
+          <div class="strip-head">
+            <strong>Your pocket notebook</strong>
+            <span>Tap any item below to look at it again</span>
+          </div>
+          <div class="tray-grid" id="site-tray"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. LAB -->
+    <section id="screen-lab" class="screen" hidden aria-labelledby="lab-heading">
+      <div class="page-sheet page-wide">
+        <div class="page-head">
+          <div>
+            <p class="page-kicker">Level 2 · Part 3 of 5 · Testing Desk</p>
+            <h2 id="lab-heading" tabindex="-1">Pick your checks wisely</h2>
+          </div>
+          <button type="button" class="btn-primary" data-go="board">Put clues on the board →</button>
+        </div>
+
+        <div class="budget-strip">
+          <div class="budget-item">
+            <div class="budget-top"><span>Money left</span><strong id="lab-budget-text">₹10,000 / ₹10,000</strong></div>
+            <div class="meter-track"><div class="meter-fill" id="lab-budget-bar" style="width:100%;"></div></div>
+          </div>
+          <div class="budget-item">
+            <div class="budget-top"><span>Time left</span><strong id="lab-time-text">10 / 10 hrs</strong></div>
+            <div class="meter-track"><div class="meter-fill fill-blue" id="lab-time-bar" style="width:100%;"></div></div>
+          </div>
+          <p class="budget-note" id="lab-discount-note">All 4 checks cost ₹12,000 (11 hrs), so choose smartly. Start with the <strong>Magnifying Glass</strong>!</p>
+        </div>
+
+        <div class="lab-grid" id="lab-cards"></div>
+
+        <div class="lab-bench" id="lab-bench" hidden>
+          <div class="bench-head">
+            <div>
+              <p class="page-kicker" id="bench-kicker" style="margin-bottom:0.15rem;">Open check</p>
+              <h3 id="bench-title">Magnifying Glass</h3>
+            </div>
+            <span class="ink-stamp is-ok">Saved to board</span>
+          </div>
+          <div id="bench-body"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. BOARD PUZZLE -->
+    <section id="screen-board" class="screen" hidden aria-labelledby="board-heading">
+      <div class="page-sheet page-wide">
+        <div class="page-head">
+          <div>
+            <p class="page-kicker">Level 2 · Part 4 of 5 · Story Puzzle</p>
+            <h2 id="board-heading" tabindex="-1">Line up what really happened</h2>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn-secondary" id="btn-board-hint">💡 Need a hint?</button>
+            <button type="button" class="btn-primary" data-go="report">Write the report →</button>
+          </div>
+        </div>
+
+        <p class="board-intro">Tap a clue card (or drag it) to pin it into the right step: <strong>Why it started → How it broke → Night-shift truth.</strong></p>
+        <div id="board-hint-box" class="hint-note" hidden></div>
+
+        <div class="board-layout">
+          <aside class="board-pool" aria-label="Collected clues">
+            <div class="pool-head">
+              <strong>Your clues</strong>
+              <span id="pool-count">0</span>
+            </div>
+            <p class="pool-tip" id="selected-card-hint">Tap a card below, then choose a column.</p>
+            <div class="pool-list" id="board-pool-list"></div>
+          </aside>
+
+          <div class="chain-board">
+            <div class="chain-slot" data-slot="root" role="group" aria-label="Why it started">
+              <div class="slot-head">
+                <span class="slot-num">1</span>
+                <div><h3>Why it started</h3><p>What mistake came first?</p></div>
+              </div>
+              <div class="slot-drop" id="slot-root"></div>
+              <button type="button" class="btn-pin-here" data-assign-slot="root" hidden>Pin here</button>
+            </div>
+            <div class="chain-arrow" aria-hidden="true">→</div>
+            <div class="chain-slot" data-slot="mechanism" role="group" aria-label="How it broke">
+              <div class="slot-head">
+                <span class="slot-num">2</span>
+                <div><h3>How it broke</h3><p>What happened inside the steel?</p></div>
+              </div>
+              <div class="slot-drop" id="slot-mechanism"></div>
+              <button type="button" class="btn-pin-here" data-assign-slot="mechanism" hidden>Pin here</button>
+            </div>
+            <div class="chain-arrow" aria-hidden="true">→</div>
+            <div class="chain-slot" data-slot="failure" role="group" aria-label="Night-shift truth">
+              <div class="slot-head">
+                <span class="slot-num">3</span>
+                <div><h3>Night-shift truth</h3><p>Was the load actually normal?</p></div>
+              </div>
+              <div class="slot-drop" id="slot-failure"></div>
+              <button type="button" class="btn-pin-here" data-assign-slot="failure" hidden>Pin here</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. REPORT -->
+    <section id="screen-report" class="screen" hidden aria-labelledby="report-heading">
+      <div class="page-sheet page-narrow">
+        <div class="page-head">
+          <div>
+            <p class="page-kicker">Level 2 · Part 5 of 5 · Final Note</p>
+            <h2 id="report-heading" tabindex="-1">Sign your lab report</h2>
+          </div>
+          <button type="button" class="btn-secondary" data-go="board">← Back to board</button>
+        </div>
+
+        <form id="report-form" class="paper-form" novalidate aria-labelledby="report-heading">
+          <div class="form-top">
+            <div>
+              <strong>Sahyadri Sugar Works — Level 2</strong>
+              <span>Don’t guess! Tick at least 2 clues you actually found to back up your answer.</span>
+            </div>
+            <span class="ink-stamp is-draft">DRAFT</span>
+          </div>
+
+          <div id="form-error-summary" class="error-box" role="alert" hidden></div>
+
+          <fieldset class="report-group">
+            <legend>1. What really broke the rod?</legend>
+            <div class="radio-stack" id="cause-options"></div>
+          </fieldset>
+          <fieldset class="report-group">
+            <legend>2. Whose mistake was it?</legend>
+            <div class="radio-stack" id="party-options"></div>
+          </fieldset>
+          <fieldset class="report-group">
+            <legend>3. What should they do to stop it happening again?</legend>
+            <div class="radio-stack" id="fix-options"></div>
+          </fieldset>
+          <fieldset class="report-group">
+            <legend>4. Which clues prove it? (tick at least 2)</legend>
+            <div class="check-grid" id="evidence-citations"></div>
+          </fieldset>
+          <div class="form-field">
+            <label for="report-notes">5. Optional note for the owner</label>
+            <textarea id="report-notes" name="notes" rows="2" placeholder="Write a quick message in your own words if you like..."></textarea>
+          </div>
+          <div class="form-submit-row">
+            <p class="submit-note">Once sent, we’ll jump <strong>six weeks ahead</strong> and hand out your rewards.</p>
+            <button type="submit" class="btn-primary btn-lg">Sign &amp; send report</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 6. CONSEQUENCE & REWARD -->
+    <section id="screen-consequence" class="screen" hidden aria-labelledby="consequence-heading">
+      <div class="page-sheet page-narrow">
+        <div id="consequence-content"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Dialog: Evidence -->
+  <dialog id="dialog-evidence" class="modal-dialog" closedby="any" aria-labelledby="ev-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <p class="page-kicker" id="ev-dialog-source" style="margin-bottom:0.15rem;">Clue</p>
+          <h1 id="ev-dialog-title">Evidence</h1>
+        </div>
+        <form method="dialog"><button type="submit" class="icon-btn" aria-label="Close">Close</button></form>
+      </div>
+      <div id="ev-dialog-body" class="dialog-body"></div>
+      <div class="dialog-foot">
+        <form method="dialog"><button type="submit" class="btn-primary" autofocus>Got it — keep clue</button></form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Dialog: Interview -->
+  <dialog id="dialog-interview" class="modal-dialog dialog-wide" closedby="any" aria-labelledby="int-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <p class="page-kicker" style="margin-bottom:0.15rem;">Night worker</p>
+          <h1 id="int-dialog-title">Suresh Pawar</h1>
+        </div>
+        <form method="dialog"><button type="submit" class="icon-btn" aria-label="Close">Close</button></form>
+      </div>
+      <div id="int-dialog-body" class="dialog-body"></div>
+      <div class="dialog-foot">
+        <form method="dialog"><button type="submit" class="btn-primary" autofocus>Save notes &amp; close</button></form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Dialog: Simple Easy Guide (NO scary formulas!) -->
+  <dialog id="dialog-notes" class="modal-dialog dialog-wide" closedby="any" aria-labelledby="notes-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <p class="page-kicker" style="margin-bottom:0.15rem;">Plain &amp; Simple</p>
+          <h1 id="notes-dialog-title">How It Works (No Hard Math!)</h1>
+        </div>
+        <form method="dialog"><button type="submit" class="icon-btn" aria-label="Close">Close</button></form>
+      </div>
+      <div id="notes-dialog-body" class="dialog-body"></div>
+      <div class="dialog-foot">
+        <form method="dialog"><button type="submit" class="btn-primary" autofocus>Got it!</button></form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Dialog: Team Up (Local Co-op Squad) -->
+  <dialog id="dialog-team" class="modal-dialog dialog-wide" closedby="any" aria-labelledby="team-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <p class="page-kicker" style="margin-bottom:0.15rem;">Co-op Mode (Same Device / Friends)</p>
+          <h1 id="team-dialog-title">🤝 Team Up to Solve Together</h1>
+        </div>
+        <form method="dialog"><button type="submit" class="icon-btn" aria-label="Close">Close</button></form>
+      </div>
+      <div id="team-dialog-body" class="dialog-body"></div>
+    </div>
+  </dialog>
+
+  <!-- Dialog: Team Notes Scratchpad -->
+  <dialog id="dialog-team-notes" class="modal-dialog" closedby="any" aria-labelledby="tnotes-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <p class="page-kicker" style="margin-bottom:0.15rem;">Shared Squad Pad</p>
+          <h1 id="tnotes-dialog-title">Team Clue Notes</h1>
+        </div>
+        <form method="dialog"><button type="submit" class="icon-btn" aria-label="Close">Close</button></form>
+      </div>
+      <div id="tnotes-dialog-body" class="dialog-body"></div>
+    </div>
+  </dialog>
+
+  <!-- Dialog: Switch / Add Player -->
+  <dialog id="dialog-player" class="modal-dialog" closedby="any" aria-labelledby="player-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <p class="page-kicker" style="margin-bottom:0.15rem;">Multiple Players</p>
+          <h1 id="player-dialog-title">Switch Detective Name</h1>
+        </div>
+        <form method="dialog"><button type="submit" class="icon-btn" aria-label="Close">Close</button></form>
+      </div>
+      <div id="player-dialog-body" class="dialog-body"></div>
+    </div>
+  </dialog>
+
+  <!-- Dialog: Read / Preview Any Level Story -->
+  <dialog id="dialog-preview" class="modal-dialog dialog-wide" closedby="any" aria-labelledby="prev-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <p class="page-kicker" id="prev-dialog-kicker" style="margin-bottom:0.15rem;">Level Preview</p>
+          <h1 id="prev-dialog-title">Story Preview</h1>
+        </div>
+        <form method="dialog"><button type="submit" class="icon-btn" aria-label="Close">Close</button></form>
+      </div>
+      <div id="prev-dialog-body" class="dialog-body"></div>
+      <div class="dialog-foot">
+        <form method="dialog"><button type="submit" class="btn-primary" autofocus>Close Preview</button></form>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
