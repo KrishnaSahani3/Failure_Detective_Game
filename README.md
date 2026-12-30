@@ -1,4 +1,4 @@
-# Failure Detective — 5-Level Mystery Game
+# Failure Detective — 6-Level Mystery Game
 
 An interactive 2D detective game set across Indian industrial towns where machines break, honest workers get blamed, and **you** uncover what really happened. Built as a warm, tactile paper-folder web app — playable by anyone with **no engineering degree required**, while staying grounded in real failure-analysis principles.
 
@@ -60,9 +60,21 @@ The game ramps smoothly from **Beginner** to **Expert**, connected by a recurrin
 | **2** | **The Sugar Mill Shaft**<br>*Sahyadri Sugar Works, Kolhapur* | Easy–Medium *(Flagship Case)* | ₹10,000 · 10 hrs | 6 hotspots · 4 checks *(Magnifying Glass, Corner Bend Check, Steel Strength Poke, Super-Zoom Camera)* | Local workshop cut a sharp `0.3 mm` corner instead of the drawing's rounded `6.0 mm` curve; incoming check was skipped. Night operator Suresh is innocent. |
 | **3** | **The Leaking Plant Pipe**<br>*Narmada Dye Works, Surat* | Medium | ₹8,000 · 8 hrs | 4 hotspots · 2 checks *(Magnet & Grade Check, Rust Speed Check)* | Supplier **Bharat Alloy Traders** delivered cheap mild steel painted silver instead of stainless 316, causing fast rust leaks in salty chemical water. |
 | **4** | **The Power Station Blade**<br>*Kaveri Thermal Plant, Nagpur* | Hard | ₹7,500 · 7 hrs | 5 hotspots · 2 checks *(Hot-Stretch Simulator, Impact Mark Check)* | Stuck red cooling valve ran steam `+70°C` too hot for 4 months, stretching the spinning blade `+4 mm` until it scraped the casing. |
-| **5** | **The Old River Bridge**<br>*Indravati River Bridge* | Expert Finale | ₹9,000 · 9 hrs | 4 hotspots · 2 checks *(Steel Purity Check, Chain-Reaction Meter)* | Combined failure: weak, dirty `#BAT-991` steel from **Bharat Alloy Traders** + sharp weld notch + rainwater rust + daily bus traffic. Player chooses whether to expose the town's biggest employer honestly. |
+| **5** | **The Old River Bridge**<br>*Indravati River Bridge* | Expert Finale | ₹9,000 · 9 hrs | 5 hotspots · 2 checks *(Steel Purity Check, Chain-Reaction Meter)* | Combined failure: weak, dirty `#BAT-991` steel from **Bharat Alloy Traders** + sharp weld notch + rainwater rust + daily bus traffic. Player chooses whether to expose the town's biggest employer honestly. |
+| **6** | **The Snapped Crane Hook**<br>*Deccan Steel Yard, Nashik* | Expert *(Steel Yard)* | ₹8,500 · 8 hrs | 5 hotspots · 3 checks *(Load Log Check, Hardness Test, Fracture Surface Look)* | Brittle fracture: replacement hook was quenched hard (`60 HRC`) and **never tempered**, snapping like glass under a normal `4.2 t` lift (`10 t` limit). Crane operator Harish is innocent. |
 
-- **Unlocking:** Levels 1 & 2 are unlocked from the start; clearing each level unlocks the next.
+- **Unlocking:** Strictly sequential — only **Level 1** starts unlocked; clearing each level unlocks the next. Anyone can read any level's story via **Read Story**.
+
+---
+
+## New Gameplay Features (All 6 Levels)
+
+- **📓 Evidence Notebook:** Top-bar button inside every level listing collected clues with their source and letting you **compare any two clues side by side**.
+- **🪤 Red Herrings & Confidence Betting:** Each level includes believable red-herring clues (explained on the outcome screen). Before submitting your Final Report, pick **Low / Medium / High** confidence (`High` gives `+100 XP` if right or `−40 XP` if wrong; XP never drops below `0`).
+- **🤝 Accused Worker Trust Meter:** Starts at `50/100`. Respectful questions raise trust; blaming questions lower it. At `75+` trust, the worker reveals an **optional bonus clue** (no level becomes impossible at low trust).
+- **🎬 Case Recap (SVG Animation):** After every level, watch a 4-step animated timeline (Play/Pause/Next Step, respects `prefers-reduced-motion`), see clues you missed, and read one real-life lesson.
+- **🔥 Daily Mini-Case:** On the Levels screen, solve one 2-minute puzzle per local day (14 technically accurate cases in `dailyCases.js`, repeating every 14 days, 1 attempt per profile per day, `+50 XP`, streak counter that resets after a missed day).
+- **🌐 English / Hindi Toggle (`EN / हिंदी`):** Top-bar toggle saved in `localStorage`. Everyday Hindi strings live in `i18n/hi.js` with automatic fallback to `i18n/en.js`; saved data and answer IDs remain language-independent.
 
 ---
 
@@ -118,6 +130,7 @@ Clearing each level awards:
 | 🧪 | **Rust Buster** | Clear Level 3 (The Leaking Plant Pipe) |
 | 🔥 | **Heat Tracker** | Clear Level 4 (The Power Station Blade) |
 | 🌉 | **Bridge Guardian** | Clear Level 5 (The Old River Bridge) |
+| 🪝 | **Hook Inspector** | Clear Level 6 (The Snapped Crane Hook) |
 | 🤝 | **Dream Team** | Clear any level with Team Up mode active |
 
 ---
@@ -157,19 +170,28 @@ game/
 ├── styles.css          # Warm paper-folder desk theme, responsive layout, animations
 ├── app.js              # Main state machine, persistence, rewards, leaderboard, Team Up & Level 2
 ├── data.js             # Level metadata, badges, ranks, team roles, Level 2 data & simple guide
-├── cases.js            # Full story, clues, hotspots, tests & outcomes for Levels 1, 3, 4 & 5
-├── extraCaseUI.js      # Unified 5-step interactive case engine for Levels 1, 3, 4 & 5
-├── visuals.js          # Interactive SVG charts, fracture face, blueprint slider & bend test
+├── cases.js            # Full story, clues, hotspots, tests & outcomes for Levels 1, 3, 4, 5 & 6
+├── cluePuzzles.js      # Interactive solve-to-unlock mini-puzzles for every scene clue
+├── dailyCases.js       # 14 technically accurate Daily Mini-Cases & streak helpers
+├── extraCaseUI.js      # Unified 5-step interactive case engine for Levels 1, 3, 4, 5 & 6
+├── i18n.js             # Lightweight EN/HI switcher with English fallback
+├── i18n/
+│   ├── en.js           # English language pack
+│   └── hi.js           # Simple everyday Hindi language pack
+├── visuals.js          # Interactive SVG charts, fracture face, blueprint slider & Case Recap
 ├── README.md           # This file
 └── assets/
     ├── hero_desk.jpg           # Cover workbench illustration
     ├── owner_portrait.jpg      # Level 2 owner portrait (Rajesh Deshmukh)
     ├── operator_portrait.jpg   # Level 2 witness portrait (Suresh Pawar)
+    ├── portrait_mahesh.jpg     # Level 1 client portrait (Mahesh Kulkarni)
+    ├── portrait_meera.jpg      # Level 3 client portrait (Meera Desai)
     ├── scene_garage.jpg        # Level 1 illustrated truck garage bay
     ├── site_sugar_mill.jpg     # Level 2 illustrated sugar mill crusher bay
     ├── scene_chemical.jpg      # Level 3 illustrated chemical dye plant pipe room
     ├── scene_power.jpg         # Level 4 illustrated thermal power turbine bay
-    └── scene_bridge.jpg        # Level 5 illustrated river town steel bridge deck
+    ├── scene_bridge.jpg        # Level 5 illustrated river town steel bridge deck
+    └── scene_crane_yard.svg    # Level 6 steel yard placeholder illustration
 ```
 
 ---

@@ -4,6 +4,7 @@
  * optional "Show exact engineering numbers" toggle for teachers/students.
  */
 import { CASE_CONFIG, computeFatigueStress, estimateFatigueLifeCycles } from './data.js';
+import { t } from './i18n.js';
 
 export function renderEvidenceIcon(name) {
   const icons = {
@@ -363,4 +364,185 @@ function buildSEMDimplesSVG() {
     <rect x="14" y="202" width="142" height="22" rx="3" fill="#111" opacity="0.8"/>
     <text x="24" y="217" font-family="Courier Prime, monospace" font-size="10" fill="#fff">Zoomed 2,500× (20 µm)</text>
   </svg>`;
+}
+
+/* ============ FEATURE 4: CASE RECAP (STEP-BY-STEP SVG ANIMATION) ============ */
+export const CASE_RECAPS = {
+  1: {
+    steps: [
+      { label: 'Old Bolt', caption: 'A rusted, already-used bolt was picked from the scrap tin instead of a new sealed bolt.' },
+      { label: '3-ft Pipe', caption: 'Slipping a 3-foot pipe over the wrench gave 3× force and stretched the bolt threads.' },
+      { label: 'Crack Grew', caption: 'Normal highway bumps opened the rusted thread crack a little more on every trip.' },
+      { label: 'Sudden Snap', caption: 'The last thin bit tore off — not because Raju left the bolt loose!' },
+    ],
+    lesson: 'Never reuse rusty critical bolts, and never force a wrench with a long iron pipe — tighter isn’t always safer.',
+  },
+  2: {
+    steps: [
+      { label: 'Sharp Cut', caption: 'At 11 PM the workshop broke its round bit and cut a sharp 0.3 mm corner instead of 6 mm.' },
+      { label: 'Force Piles Up', caption: 'Like the tear notch on a biscuit packet, spinning force packed nearly 4× stronger in that corner.' },
+      { label: '12 Lakh Turns', caption: 'Spinning nonstop for 14 days grew a smooth crack with wavy rings across 80% of the rod.' },
+      { label: 'Final Snap', caption: 'Under normal 144 A load, the last 20% snapped at 2:47 AM. Suresh was innocent.' },
+    ],
+    lesson: 'One tiny skipped check and one sharp corner can break strong steel — always check replacement parts against the plan.',
+  },
+  3: {
+    steps: [
+      { label: 'Wrong Steel', caption: 'Bharat Alloy Traders delivered cheap mild steel painted silver instead of stainless 316.' },
+      { label: 'Salty Water', caption: 'Warm salty dye water flowed through the pipe day and night at safe 4 bar pressure.' },
+      { label: 'Rust Pits', caption: 'With no stainless shield, rust ate deep orange-green pits beside the weld in 3 weeks.' },
+      { label: 'Pipe Leak', caption: 'A hole broke straight through the wall — Imran never over-pressurized the pump.' },
+    ],
+    lesson: 'Never judge metal by shiny paint. Always verify the steel grade (even a quick magnet check helps!).',
+  },
+  4: {
+    steps: [
+      { label: 'Stuck Valve', caption: 'The red cooling valve jammed halfway shut, starving the turbine of cooling water.' },
+      { label: '+70°C Steam', caption: 'For 4 straight months, steam ran way too hot while the blade spun nonstop.' },
+      { label: 'Slow Stretch', caption: 'Hot metal slowly stretched +4 mm longer under spinning pull (called “creep”).' },
+      { label: 'Tip Scrape', caption: 'The lengthened blade rubbed the outer steel wall — zero bird or rock involved.' },
+    ],
+    lesson: 'Ignore small warning signs like a stiff valve or high temperature, and metal will slowly change shape until it fails.',
+  },
+  5: {
+    steps: [
+      { label: 'Dirty Steel', caption: 'Lot #BAT-991 from Bharat Alloy Traders hid trapped dirt bubbles inside the girder.' },
+      { label: 'Notch + Rust', caption: 'A sharp weld notch trapped rainwater rust, teaming up to weaken the steel.' },
+      { label: 'Daily Buses', caption: 'Years of normal city buses bent the weakened beam over and over again.' },
+      { label: 'Big Crack', caption: 'All 4 shortcuts stacked together and cracked the bridge girder right open.' },
+    ],
+    lesson: 'Major disasters rarely have just one cause — bad material, poor shape, rust, and ignored warnings combine into failure.',
+  },
+  6: {
+    steps: [
+      { label: 'Quenched Hard', caption: 'The replacement crane hook was heated and dunked in cold water to make it very hard.' },
+      { label: 'Skipped Temper', caption: 'The maker skipped the gentle re-heating step (“tempering”), leaving the hook glass-brittle.' },
+      { label: 'Normal Lift', caption: 'The operator lifted a normal safe steel load — far below the rated capacity.' },
+      { label: 'Brittle Snap', caption: 'With zero bending warning, the shiny flat grain snapped in half instantly!' },
+    ],
+    lesson: 'Harder isn’t always tougher! Steel quenched without tempering becomes brittle like glass and breaks suddenly with zero warning.',
+  },
+};
+
+function buildRecapStepSVG(stepIdx, steps) {
+  const pct = Math.round(((stepIdx + 1) / steps.length) * 100);
+  const colors = ['#1d5d8c', '#c07c1f', '#b54a28', '#a62c22'];
+  const barColor = colors[stepIdx] || '#a62c22';
+  const nodes = steps.map((s, i) => {
+    const x = 68 + i * 140;
+    const active = i === stepIdx;
+    const done = i < stepIdx;
+    const fill = active ? '#a62c22' : done ? '#2c6e44' : '#e6dfd0';
+    const stroke = active ? '#22201d' : done ? '#2c6e44' : '#9e947f';
+    const txtFill = active || done ? '#fff' : '#4a4439';
+    return `
+      ${i < steps.length - 1 ? `<line x1="${x + 22}" y1="54" x2="${x + 118}" y2="54" stroke="${i < stepIdx ? '#2c6e44' : '#b9ad95'}" stroke-width="5" stroke-dasharray="${i < stepIdx ? 'none' : '6 5'}"/>` : ''}
+      <g class="recap-node" style="cursor:pointer;" data-recap-jump="${i}">
+        <circle cx="${x}" cy="54" r="${active ? 23 : 19}" fill="${fill}" stroke="${stroke}" stroke-width="${active ? 3.5 : 2}"/>
+        <text x="${x}" y="59" text-anchor="middle" font-family="Courier Prime, monospace" font-size="14" font-weight="700" fill="${txtFill}">${done ? '✓' : i + 1}</text>
+        <text x="${x}" y="92" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="11.5" font-weight="${active ? 700 : 500}" fill="#22201d">${s.label}</text>
+      </g>`;
+  }).join('');
+
+  return `
+  <svg class="tech-svg" viewBox="0 0 560 128" role="img" aria-label="Failure timeline step ${stepIdx + 1} of ${steps.length}: ${steps[stepIdx].label}">
+    <rect x="0" y="0" width="560" height="128" rx="3" fill="#fbf7ee" stroke="#c7bba2"/>
+    ${nodes}
+    <rect x="44" y="106" width="472" height="10" rx="5" fill="#e0d7c3" stroke="#9e947f"/>
+    <rect x="44" y="106" width="${Math.round(4.72 * pct)}" height="10" rx="5" fill="${barColor}"/>
+  </svg>`;
+}
+
+function localizedRecapSteps(levelId, recap) {
+  return recap.steps.map((s, i) => ({
+    label: t(`l${levelId}.recap.s${i + 1}`, null, s.label),
+    caption: t(`l${levelId}.recap.s${i + 1}c`, null, s.caption),
+  }));
+}
+
+export function buildCaseRecapHTML(levelId, missedClues = []) {
+  const recap = CASE_RECAPS[levelId];
+  if (!recap) return '';
+  const steps = localizedRecapSteps(levelId, recap);
+  const lesson = t(`l${levelId}.recap.lesson`, null, recap.lesson);
+  const missedHTML = missedClues.length
+    ? `<strong>${t('ec.recapMissed', { n: missedClues.length })}</strong><ul>${missedClues.map(m => `<li><strong>${m.title}</strong> — ${m.source}</li>`).join('')}</ul>`
+    : `<strong>${t('ec.recapAllFound')}</strong>`;
+
+  return `
+    <div class="recap-box" data-recap-level="${levelId}">
+      <div class="recap-head">
+        <h3>${t('ec.recapTitle')}</h3>
+        <div class="recap-controls">
+          <button type="button" class="btn-tiny" data-recap-play>${t('btn.play')}</button>
+          <button type="button" class="btn-tiny" data-recap-next>${t('btn.nextStep')}</button>
+        </div>
+      </div>
+      <div class="recap-svg-wrap" data-recap-svg>${buildRecapStepSVG(0, steps)}</div>
+      <div class="recap-steps-row">
+        ${steps.map((s, i) => `<button type="button" class="recap-step-pill ${i === 0 ? 'is-active' : ''}" data-recap-btn="${i}">${i + 1}. ${s.label}</button>`).join('')}
+      </div>
+      <div class="recap-caption" data-recap-cap><strong>1. ${steps[0].label}</strong> — ${steps[0].caption}</div>
+      <div class="recap-missed">${missedHTML}</div>
+      <div class="recap-lesson"><strong>${t('ec.recapLesson')}</strong> ${lesson}</div>
+    </div>
+  `;
+}
+
+export function wireCaseRecap(container, levelId) {
+  const box = container.querySelector(`[data-recap-level="${levelId}"]`);
+  const recap = CASE_RECAPS[levelId];
+  if (!box || !recap) return;
+  const steps = localizedRecapSteps(levelId, recap);
+
+  let idx = 0;
+  let timer = null;
+  const playBtn = box.querySelector('[data-recap-play]');
+  const nextBtn = box.querySelector('[data-recap-next]');
+  const svgWrap = box.querySelector('[data-recap-svg]');
+  const cap = box.querySelector('[data-recap-cap]');
+
+  const stop = () => {
+    if (timer) { clearInterval(timer); timer = null; }
+    if (playBtn) playBtn.textContent = t('btn.play');
+  };
+
+  const showStep = (i) => {
+    idx = (i + steps.length) % steps.length;
+    svgWrap.innerHTML = buildRecapStepSVG(idx, steps);
+    cap.innerHTML = `<strong>${idx + 1}. ${steps[idx].label}</strong> — ${steps[idx].caption}`;
+    box.querySelectorAll('[data-recap-btn]').forEach((b, bi) => {
+      b.classList.toggle('is-active', bi === idx);
+      b.classList.toggle('is-done', bi < idx);
+    });
+    svgWrap.querySelectorAll('[data-recap-jump]').forEach(n => {
+      n.addEventListener('click', () => { stop(); showStep(Number(n.dataset.recapJump)); });
+    });
+  };
+
+  box.querySelectorAll('[data-recap-btn]').forEach(b => {
+    b.addEventListener('click', () => { stop(); showStep(Number(b.dataset.recapBtn)); });
+  });
+  nextBtn?.addEventListener('click', () => { stop(); showStep(idx + 1); });
+  playBtn?.addEventListener('click', () => {
+    if (timer) { stop(); return; }
+    playBtn.textContent = t('btn.pause');
+    timer = setInterval(() => {
+      if (idx >= steps.length - 1) { stop(); return; }
+      showStep(idx + 1);
+    }, 1700);
+  });
+  svgWrap.querySelectorAll('[data-recap-jump]').forEach(n => {
+    n.addEventListener('click', () => { stop(); showStep(Number(n.dataset.recapJump)); });
+  });
+
+  // Gentle auto-play only if user does not prefer reduced motion
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!reduce && playBtn) {
+    playBtn.textContent = t('btn.pause');
+    timer = setInterval(() => {
+      if (!document.body.contains(box) || idx >= steps.length - 1) { stop(); return; }
+      showStep(idx + 1);
+    }, 1800);
+  }
 }

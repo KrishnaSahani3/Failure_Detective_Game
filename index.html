@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Failure Detective — 5-Level Mystery Game</title>
+  <title>Failure Detective — 6-Level Mystery Game</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,600;6..72,700&display=swap" rel="stylesheet">
@@ -45,7 +45,9 @@
         <button type="button" class="hud-stat hud-money-btn" id="hud-coins" title="Your Wallet Money — click to buy a Hint for ₹100" aria-label="Wallet money">₹0</button>
         <span class="hud-stat" id="hud-hints" title="Free Hint Tokens">💡 2</span>
         <span class="hud-stat" id="hud-budget" title="Lab money left for current case" hidden>Lab: ₹10,000</span>
+        <button type="button" class="icon-btn btn-notebook-pill" id="btn-notebook" aria-label="Evidence Notebook" hidden>📓 Notebook</button>
         <button type="button" class="icon-btn btn-team-pill" id="btn-team-open" aria-label="Team Up co-op squad">🤝 Team Up</button>
+        <button type="button" class="icon-btn btn-lang-pill" id="btn-lang-toggle" aria-label="Switch language between English and Hindi">हिंदी</button>
         <button type="button" class="icon-btn" id="btn-notes" aria-label="Simple guide">Guide</button>
         <button type="button" class="icon-btn" id="btn-sound" aria-pressed="true" aria-label="Toggle sound">Sound</button>
       </div>
@@ -107,7 +109,10 @@
         <!-- Player Profile + XP Progress Card -->
         <div class="profile-banner" id="profile-banner"></div>
 
-        <!-- 5 Levels Grid -->
+        <!-- Daily Mini-Case Card (1 per profile per local day, streak counter) -->
+        <section class="daily-card" id="daily-case-card" aria-labelledby="daily-case-title"></section>
+
+        <!-- Levels Grid -->
         <div class="levels-grid" id="levels-grid"></div>
       </div>
     </section>
@@ -355,8 +360,16 @@
             <legend>4. Which clues prove it? (tick at least 2)</legend>
             <div class="check-grid" id="evidence-citations"></div>
           </fieldset>
+          <fieldset class="report-group">
+            <legend>5. How confident are you? (affects XP)</legend>
+            <div class="confidence-grid" id="confidence-options">
+              <label class="option-card conf-card"><input type="radio" name="confidence" value="low"><span><span class="option-title">Low (Safe)</span><span class="option-desc">Right: +0 XP · Wrong: 0 penalty</span></span></label>
+              <label class="option-card conf-card"><input type="radio" name="confidence" value="medium" checked><span><span class="option-title">Medium</span><span class="option-desc">Right: +40 XP · Wrong: 0 penalty</span></span></label>
+              <label class="option-card conf-card"><input type="radio" name="confidence" value="high"><span><span class="option-title">High (Bold!)</span><span class="option-desc">Right: +100 XP · Wrong: −40 XP</span></span></label>
+            </div>
+          </fieldset>
           <div class="form-field">
-            <label for="report-notes">5. Optional note for the owner</label>
+            <label for="report-notes">6. Optional note for the owner</label>
             <textarea id="report-notes" name="notes" rows="2" placeholder="Write a quick message in your own words if you like..."></textarea>
           </div>
           <div class="form-submit-row">
@@ -481,6 +494,23 @@
       <div id="prev-dialog-body" class="dialog-body"></div>
       <div class="dialog-foot">
         <form method="dialog"><button type="submit" class="btn-primary" autofocus>Close Preview</button></form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Dialog: Evidence Notebook & Side-by-Side Compare -->
+  <dialog id="dialog-notebook" class="modal-dialog dialog-wide" closedby="any" aria-labelledby="nb-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <p class="page-kicker" id="nb-dialog-kicker" style="margin-bottom:0.15rem;">Case Notebook</p>
+          <h1 id="nb-dialog-title">📓 Evidence Notebook</h1>
+        </div>
+        <form method="dialog"><button type="submit" class="icon-btn" aria-label="Close">Close</button></form>
+      </div>
+      <div id="nb-dialog-body" class="dialog-body"></div>
+      <div class="dialog-foot">
+        <form method="dialog"><button type="submit" class="btn-primary" autofocus>Back to Case</button></form>
       </div>
     </div>
   </dialog>

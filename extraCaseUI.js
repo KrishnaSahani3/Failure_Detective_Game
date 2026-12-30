@@ -8,6 +8,7 @@
  *   5. Final Report & Weeks Later Consequence + Rewards
  */
 import { FULL_EXTRA_CASES } from './cases.js';
+import { t } from './i18n.js';
 
 export function createExtraCaseState(levelId, labDiscount = false) {
   const c = FULL_EXTRA_CASES[levelId];
@@ -19,6 +20,8 @@ export function createExtraCaseState(levelId, labDiscount = false) {
     discountFactor: labDiscount ? 0.8 : 1,
     askedQ: [],
     heardWitness: false,
+    witnessTrust: 50,
+    askedWitnessQ: [],
     collected: [],
     doneTests: [],
     activeTestId: null,
@@ -31,6 +34,7 @@ export function createExtraCaseState(levelId, labDiscount = false) {
     cause: '',
     fix: '',
     citations: [],
+    confidence: 'medium',
     outcome: null,
   };
 }
@@ -40,18 +44,18 @@ const formatINR = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 export function renderExtraCase(container, st, helpers) {
   const c = FULL_EXTRA_CASES[st.levelId];
   const steps = [
-    { id: 'talk', label: '1. Talk' },
-    { id: 'scene', label: '2. Scene' },
-    { id: 'lab', label: '3. Lab Checks' },
-    { id: 'board', label: '4. Board' },
-    { id: 'report', label: '5. Report' },
+    { id: 'talk', label: t('step.talk') },
+    { id: 'scene', label: t('step.scene') },
+    { id: 'lab', label: t('step.lab') },
+    { id: 'board', label: t('step.board') },
+    { id: 'report', label: t('step.report') },
   ];
 
   const wallet = helpers.getWalletMoney ? helpers.getWalletMoney() : 0;
   const stepBar = st.step === 'done' ? '' : `
     <div class="ec-steps" role="tablist" aria-label="Case steps">
       ${steps.map(s => `<button type="button" class="btn-chip ${st.step === s.id ? 'is-active' : ''}" data-ec-step="${s.id}">${s.label}</button>`).join('')}
-      <span class="ec-budget mono">💰 Wallet: ${formatINR(wallet)} · Lab: ${formatINR(st.budgetLeft)} · ⏱ ${st.timeLeft}h</span>
+      <span class="ec-budget mono">${t('ec.walletLab', { wallet: formatINR(wallet), lab: formatINR(st.budgetLeft), time: st.timeLeft })}</span>
     </div>
   `;
 
@@ -61,68 +65,104 @@ export function renderExtraCase(container, st, helpers) {
   if (st.step === 'lab') inner = buildLabHTML(c, st);
   if (st.step === 'board') inner = buildBoardHTML(c, st);
   if (st.step === 'report') inner = buildReportHTML(c, st);
-  if (st.step === 'done') inner = buildDoneHTML(c, st);
+  if (st.step === 'done') inner = buildDoneHTML(c, st, helpers);
 
   container.innerHTML = `${stepBar}${inner}`;
   wireEvents(container, c, st, helpers);
 }
 
 function buildTalkHTML(c, st) {
+  const isL1 = c.id === 1;
+  const intro = isL1 ? [t('l1.client.intro0'), t('l1.client.intro1')] : c.client.intro;
+  const role = isL1 ? t('l1.client.role') : c.client.role;
+  const sceneBtn = isL1 ? t('l1.sceneBtn') : (c.sceneBtnLabel || 'Walk to the scene →');
+  const getQ = (q, i) => isL1 ? { ...q, prompt: t(`l1.q${i + 1}.prompt`), answer: t(`l1.q${i + 1}.answer`), hint: t(`l1.q${i + 1}.hint`) } : q;
+  const qs = c.client.questions.map(getQ);
+
   const askedHTML = st.askedQ.map(id => {
-    const q = c.client.questions.find(x => x.id === id);
+    const q = qs.find(x => x.id === id);
     return `<div class="speech-bubble is-q">${q.prompt}</div><div class="speech-bubble is-a">${q.answer}</div>`;
   }).join('');
 
   return `
     <div class="briefing-grid">
       <figure class="photo-card">
-        <img src="${c.client.portrait}" alt="${c.client.name}, ${c.client.role}">
+        <img src="${c.client.portrait}" alt="${c.client.name}, ${role}">
         <figcaption>
           <strong>${c.client.name}</strong>
-          <span>${c.client.role}</span>
+          <span>${role}</span>
         </figcaption>
       </figure>
 
       <div class="dialogue-col">
         <div class="dialogue-log">
-          ${c.client.intro.map(p => `<div class="speech-bubble">${p}</div>`).join('')}
+          ${intro.map(p => `<div class="speech-bubble">${p}</div>`).join('')}
           ${askedHTML}
         </div>
         <div class="question-block">
-          <p class="small-heading">Ask a quick question:</p>
+          <p class="small-heading">${t('ec.askQuick')}</p>
           <div class="question-list">
-            ${c.client.questions.map(q => {
+            ${qs.map(q => {
               const done = st.askedQ.includes(q.id);
               return `<button type="button" class="q-btn" data-ec-ask="${q.id}" ${done ? 'disabled' : ''}>
-                <span>${q.prompt}</span><span class="q-mark">${done ? 'Noted' : 'Ask'}</span>
+                <span>${q.prompt}</span><span class="q-mark">${done ? t('ec.noted') : t('ec.ask')}</span>
               </button>`;
             }).join('')}
           </div>
         </div>
         ${st.askedQ.length > 0 ? `
           <div class="sticky-note">
-            <strong>Scribbled notes:</strong>
+            <strong>${t('ec.scribbled')}</strong>
             <ul style="margin:0.3rem 0 0; padding-left:1.2rem;">
-              ${st.askedQ.map(id => `<li>${c.client.questions.find(x => x.id === id).hint}</li>`).join('')}
+              ${st.askedQ.map(id => `<li>${qs.find(x => x.id === id).hint}</li>`).join('')}
             </ul>
           </div>` : ''}
 
         <div class="ec-witness-box" style="margin-top:0.2rem;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
             <div>
-              <strong>🗣️ Witness: ${c.witness.name}</strong>
-              <span style="font-size:0.82rem; color:var(--ink-soft);"> (${c.witness.role})</span>
+              <strong>${t('ec.witness', { name: c.witness.name })}</strong>
+              <span style="font-size:0.82rem; color:var(--ink-soft);"> (${isL1 ? t('l1.w.role') : c.witness.role})</span>
             </div>
-            ${!st.heardWitness ? `<button type="button" class="btn-secondary" id="ec-hear-witness">Listen to ${c.witness.name.split(' ')[0]}</button>` : `<span class="ink-stamp is-ok">Heard ✓</span>`}
+            ${!st.heardWitness ? `<button type="button" class="btn-secondary" id="ec-hear-witness">${t('ec.listen', { name: c.witness.name.split(' ')[0] })}</button>` : `<span class="ink-stamp is-ok">${t('ec.heard')}</span>`}
           </div>
-          ${st.heardWitness ? c.witness.opening.map(l => `<p style="margin:0.45rem 0 0; font-size:0.92rem;">${l}</p>`).join('') : ''}
+          ${st.heardWitness ? buildWitnessTrustHTML(c, st) : ''}
         </div>
 
         <div style="display:flex; justify-content:flex-end;">
-          <button type="button" class="btn-primary btn-lg" data-ec-step="scene">${c.sceneBtnLabel || 'Walk to the scene →'}</button>
+          <button type="button" class="btn-primary btn-lg" data-ec-step="scene">${sceneBtn}</button>
         </div>
       </div>
     </div>
+  `;
+}
+
+function buildWitnessTrustHTML(c, st) {
+  const isL1 = c.id === 1;
+  const opening = isL1 ? [t('l1.w.open0'), t('l1.w.open1')] : c.witness.opening;
+  const trust = st.witnessTrust ?? 50;
+  const trustCls = trust >= 75 ? 'is-high' : trust <= 35 ? 'is-low' : '';
+  const trustLabel = trust >= 75 ? t('ec.trustHigh') : trust <= 35 ? t('ec.trustLow') : t('ec.trustMid');
+  const qs = c.witness.questions || [];
+  const bonus = trust >= 75 && c.witness.bonusClue ? c.witness.bonusClue : null;
+  return `
+    ${opening.map(l => `<p style="margin:0.45rem 0 0; font-size:0.92rem;">${l}</p>`).join('')}
+    <div class="trust-box">
+      <div class="trust-head"><span>${t('ec.trustLabel', { label: trustLabel })}</span><span class="mono">${trust}/100</span></div>
+      <div class="trust-track"><div class="trust-fill ${trustCls}" style="width:${trust}%;"></div></div>
+    </div>
+    ${qs.length ? `<div class="question-list" style="margin-top:0.45rem;">
+      ${qs.map(q => {
+        const done = st.askedWitnessQ.includes(q.id);
+        const tag = q.tone === 'blame' ? `<span class="q-tone is-blame">${t('ec.blame')}</span>` : `<span class="q-tone is-kind">${t('ec.kind')}</span>`;
+        return `<button type="button" class="q-btn" data-ec-wq="${q.id}" ${done ? 'disabled' : ''}><span>${q.prompt}</span><span style="display:flex; gap:0.4rem; align-items:center;">${tag}<span class="q-mark">${done ? t('ec.noted') : t('ec.ask')}</span></span></button>`;
+      }).join('')}
+    </div>` : ''}
+    ${st.askedWitnessQ.map(id => {
+      const q = qs.find(x => x.id === id);
+      return q ? `<div class="speech-bubble is-a" style="margin-top:0.45rem;">${q.answer}</div>` : '';
+    }).join('')}
+    ${bonus ? `<div class="trust-bonus-card"><strong>${t('ec.bonusShared', { title: bonus.title })}</strong><p style="margin:0.25rem 0 0;">${bonus.detail}</p></div>` : ''}
   `;
 }
 
@@ -319,6 +359,14 @@ function buildReportHTML(c, st) {
             }).join('')}
           </div>
         </fieldset>
+        <fieldset class="report-group">
+          <legend>${t('ec.reportQ4')}</legend>
+          <div class="confidence-grid">
+            <label class="option-card conf-card"><input type="radio" name="ec-conf" value="low" ${st.confidence === 'low' ? 'checked' : ''}><span><span class="option-title">${t('ec.confLow')}</span><span class="option-desc">${t('ec.confLowDesc')}</span></span></label>
+            <label class="option-card conf-card"><input type="radio" name="ec-conf" value="medium" ${st.confidence === 'medium' ? 'checked' : ''}><span><span class="option-title">${t('ec.confMed')}</span><span class="option-desc">${t('ec.confMedDesc')}</span></span></label>
+            <label class="option-card conf-card"><input type="radio" name="ec-conf" value="high" ${st.confidence === 'high' ? 'checked' : ''}><span><span class="option-title">${t('ec.confHigh')}</span><span class="option-desc">${t('ec.confHighDesc')}</span></span></label>
+          </div>
+        </fieldset>
         <div class="form-submit-row">
           <span class="submit-note">Ready to see what happens next?</span>
           <button type="submit" class="btn-primary btn-lg">Sign &amp; Send Report</button>
@@ -328,14 +376,19 @@ function buildReportHTML(c, st) {
   `;
 }
 
-function buildDoneHTML(c, st) {
-  const { win, stars, rewards } = st.outcome;
+function buildDoneHTML(c, st, h) {
+  const { win, stars, rewards, confResult } = st.outcome;
+  const isL1 = c.id === 1;
+  const rhHTML = h.buildRedHerringHTML ? h.buildRedHerringHTML(Object.values(c.evidence)) : '';
   return `
     <div class="outcome-head">
-      <span class="ink-stamp ${win ? 'is-ok' : 'is-bad'}">${win ? 'CASE SOLVED' : 'TRY AGAIN'}</span>
-      <h2>${win ? 'Well done, detective!' : 'That didn’t stop the problem'}</h2>
-      <p>${win ? c.winStory : c.loseStory}</p>
+      <span class="ink-stamp ${win ? 'is-ok' : 'is-bad'}">${win ? t('ec.caseSolved') : t('ec.tryAgain')}</span>
+      <h2>${win ? t('ec.winHead') : t('ec.loseHead')}</h2>
+      <p>${win ? (isL1 ? t('l1.win') : c.winStory) : (isL1 ? t('l1.lose') : c.loseStory)}</p>
+      ${confResult ? `<span class="conf-pill ${confResult.applied < 0 ? 'is-penalty' : confResult.applied > 0 ? 'is-bonus' : ''}">${t(win ? 'conf.pillWin' : 'conf.pillLose', { level: t(`conf.${confResult.confidence}`), delta: confResult.applied > 0 ? `+${confResult.applied}` : confResult.applied, total: confResult.xpAfter ?? '' })}</span>` : ''}
     </div>
+    ${rhHTML}
+    ${h.buildCaseRecapHTML ? h.buildCaseRecapHTML(c.id, Object.values(c.evidence).filter(ev => !st.collected.includes(ev.id))) : ''}
     ${win && rewards ? `
       <div class="reward-banner">
         <h3>🎉 Level ${c.id} Rewards (${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)})</h3>
@@ -348,12 +401,12 @@ function buildDoneHTML(c, st) {
         ${rewards.unlockedNext ? `<p style="margin:0.65rem 0 0; font-weight:600;">🔓 Unlocked Level ${rewards.unlockedNext.id}: ${rewards.unlockedNext.title}!</p>` : ''}
       </div>
     ` : ''}
-    <div class="sticky-note">${c.nextTeaser}</div>
+    <div class="sticky-note">${isL1 ? t('l1.nextTeaser') : c.nextTeaser}</div>
     <div class="outcome-actions">
-      ${win && c.id < 5 ? `<button type="button" class="btn-primary" id="ec-next-level">Play Level ${c.id + 1} →</button>` : ''}
-      <button type="button" class="btn-secondary" id="ec-retry">Replay Level</button>
+      ${win && c.id < 6 ? `<button type="button" class="btn-primary" id="ec-next-level">${t('ec.nextLevel', { n: c.id + 1 })}</button>` : ''}
+      <button type="button" class="btn-secondary" id="ec-retry">${t('ec.replay')}</button>
       <button type="button" class="btn-secondary" data-go="leaderboard">🏆 Leaderboard</button>
-      <button type="button" class="btn-secondary" data-go="levels">All Levels</button>
+      <button type="button" class="btn-secondary" data-go="levels">${t('nav.backLevels')}</button>
     </div>
   `;
 }
@@ -371,6 +424,24 @@ function wireEvents(container, c, st, h) {
   });
   const wit = container.querySelector('#ec-hear-witness');
   if (wit) wit.addEventListener('click', () => { st.heardWitness = true; h.sfx.clue(); rerender(); });
+  container.querySelectorAll('[data-ec-wq]').forEach(b => {
+    b.addEventListener('click', () => {
+      const q = c.witness.questions?.find(x => x.id === b.dataset.ecWq);
+      if (!q || st.askedWitnessQ.includes(q.id)) return;
+      st.askedWitnessQ.push(q.id);
+      st.witnessTrust = Math.max(0, Math.min(100, (st.witnessTrust ?? 50) + (q.trustDelta || 0)));
+      if (st.witnessTrust >= 75 && c.witness.bonusClue) {
+        c.evidence[c.witness.bonusClue.id] = c.witness.bonusClue;
+        if (!st.collected.includes(c.witness.bonusClue.id)) {
+          st.collected.push(c.witness.bonusClue.id);
+          h.updateHUD?.();
+          h.toast(`🤝 ${c.witness.name.split(' ')[0]} trusted you! Bonus clue added!`);
+        }
+      }
+      q.tone === 'blame' ? h.sfx.error() : h.sfx.clue();
+      rerender();
+    });
+  });
 
   container.querySelectorAll('[data-ec-hs]').forEach(b => {
     b.addEventListener('click', () => {
@@ -378,6 +449,7 @@ function wireEvents(container, c, st, h) {
       const already = st.collected.includes(id);
       h.showClueWithPuzzle(c.evidence[id], already, () => {
         if (!st.collected.includes(id)) st.collected.push(id);
+        h.updateHUD?.();
         rerender();
       });
     });
@@ -399,6 +471,7 @@ function wireEvents(container, c, st, h) {
         st.timeLeft -= t.hours;
         st.doneTests.push(t.id);
         if (!st.collected.includes(t.evId)) st.collected.push(t.evId);
+        h.updateHUD?.();
         h.sfx.clue(); h.toast(`${t.name} ready!`);
       }
       st.activeTestId = t.id;
@@ -476,6 +549,9 @@ function wireEvents(container, c, st, h) {
     form.querySelectorAll('input[name="ec-cite"]').forEach(cb => cb.addEventListener('change', () => {
       st.citations = [...form.querySelectorAll('input[name="ec-cite"]:checked')].map(el => el.value);
     }));
+    form.querySelectorAll('input[name="ec-conf"]').forEach(r => r.addEventListener('change', () => {
+      st.confidence = r.value;
+    }));
     form.addEventListener('submit', e => {
       e.preventDefault();
       if (!st.cause || !st.fix || st.citations.length < c.report.minCitations) {
@@ -484,14 +560,16 @@ function wireEvents(container, c, st, h) {
         return;
       }
       const win = st.cause === 'ok' && st.fix === 'ok';
+      const conf = st.confidence || 'medium';
       if (win) {
         const boardGood = st.board.root.length > 0 && st.board.mechanism.length > 0;
         const stars = (boardGood ? 2 : 1) + (st.collected.length >= c.hotspots.length ? 1 : 0);
-        const rewards = h.awardLevelRewards({ levelId: c.id, stars, score: stars * 100 });
-        st.outcome = { win: true, stars, rewards };
+        const rewards = h.awardLevelRewards({ levelId: c.id, stars, score: stars * 100, confidence: conf });
+        st.outcome = { win: true, stars, rewards, confResult: { confidence: conf, applied: rewards.confBonus } };
         h.sfx.win();
       } else {
-        st.outcome = { win: false, stars: 0, rewards: null };
+        const confResult = h.applyConfidenceAdjustment ? h.applyConfidenceAdjustment(conf, false) : null;
+        st.outcome = { win: false, stars: 0, rewards: null, confResult };
         h.sfx.error();
       }
       st.step = 'done';
@@ -501,6 +579,7 @@ function wireEvents(container, c, st, h) {
 
   const nextBtn = container.querySelector('#ec-next-level');
   if (nextBtn) nextBtn.addEventListener('click', () => h.launchLevel(c.id + 1));
+  if (st.step === 'done' && h.wireCaseRecap) h.wireCaseRecap(container, c.id);
   const retryBtn = container.querySelector('#ec-retry');
   if (retryBtn) retryBtn.addEventListener('click', () => h.launchLevel(c.id));
   container.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => h.goToScreen(b.dataset.go)));

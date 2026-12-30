@@ -40,6 +40,14 @@ export const CLUE_PUZZLES = {
       { id: 'b', label: 'Yes — the driver must have jumped a bridge', ok: false, msg: 'The card shows zero accident or damage!' },
     ],
   },
+  'g-ev-rh-mud': {
+    prompt: '💧 Mud Check: Dry mud splashes cover the outside of the rim. Could a muddy puddle snap a thick steel wheel bolt?',
+    hint: 'Think carefully — mud looks messy, not mechanically destructive!',
+    options: [
+      { id: 'a', label: 'No — mud alone can’t snap healthy steel', ok: true, msg: 'Smart filter! Keep this clue noted, but watch out for distractions.' },
+      { id: 'b', label: 'Yes — mud softens bolts in minutes', ok: false, msg: 'Wet mud doesn’t soften solid steel bolts!' },
+    ],
+  },
 
   // ===== LEVEL 2: SUGAR MILL SHAFT =====
   'ev-fracture-sample': {
@@ -82,6 +90,14 @@ export const CLUE_PUZZLES = {
       { id: 'b', label: 'They stopped work for 3 days', ok: false, msg: 'No, they delivered it the very next morning at 6 AM!' },
     ],
   },
+  'ev-wet-cane': {
+    prompt: '🌧️ Damp Cane Slip: One cart arrived damp at 1:30 AM. Does a damp slip alone prove the rollers jammed?',
+    hint: 'Always double-check claims against the real power meter paper!',
+    options: [
+      { id: 'a', label: 'No — you must check the power meter too', ok: true, msg: 'Good detective habit! Never blame someone from a single paper slip.' },
+      { id: 'b', label: 'Yes — damp cane always snaps steel', ok: false, msg: 'Check the meter: power stayed calm at ~145 A!' },
+    ],
+  },
 
   // ===== LEVEL 3: CHEMICAL PLANT PIPE =====
   'c-ev-leak': {
@@ -114,6 +130,14 @@ export const CLUE_PUZZLES = {
     options: [
       { id: 'a', label: 'It rusts fast and eats holes', ok: true, msg: 'Exactly — salty water demands real stainless steel 316.' },
       { id: 'b', label: 'It polishes the metal stronger', ok: false, msg: 'Salt speeds up rusting, never polishing.' },
+    ],
+  },
+  'c-ev-rh-paint': {
+    prompt: '🎨 Paint Check: Silver paint is flaking off the OUTSIDE of the pipe. Did outside paint cause an INSIDE chemical hole?',
+    hint: 'Real rust-proof stainless steel doesn’t even need silver paint to look shiny!',
+    options: [
+      { id: 'a', label: 'No — peeling paint hides cheap mild steel underneath', ok: true, msg: 'Good catch! The real damage came from inside.' },
+      { id: 'b', label: 'Yes — missing paint makes inside water boil', ok: false, msg: 'Paint on the outside can’t make inside holes appear.' },
     ],
   },
 
@@ -158,6 +182,14 @@ export const CLUE_PUZZLES = {
       { id: 'b', label: 'It stayed the exact same size', ok: false, msg: 'Look closer: 404 mm is longer than 400 mm.' },
     ],
   },
+  'p-ev-rh-feather': {
+    prompt: '🪶 Feather Check: A feather sits on the floor by the open door. Does that prove a bird hit the turbine blade?',
+    hint: 'Remember to check the steel intake mesh screen before blaming a bird!',
+    options: [
+      { id: 'a', label: 'No — check the intake screen first', ok: true, msg: 'Smart! A stray feather near a door isn’t proof.' },
+      { id: 'b', label: 'Yes — feathers always mean turbine smash', ok: false, msg: 'The intake screen was clean and unbroken!' },
+    ],
+  },
 
   // ===== LEVEL 5: OLD RIVER BRIDGE =====
   'b-ev-crack': {
@@ -190,6 +222,56 @@ export const CLUE_PUZZLES = {
     options: [
       { id: 'a', label: 'Bharat Alloy Traders — repeat shortcut supplier!', ok: true, msg: 'Everything connects! All 3 cases lead back to Bharat Alloy Traders.' },
       { id: 'b', label: 'A random cricket bat shop', ok: false, msg: 'No — BAT stands for Bharat Alloy Traders!' },
+    ],
+  },
+  'b-ev-rh-rumor': {
+    prompt: '📄 Rumor Check: A flyer blames “loud night trucks.” Should you trust an angry flyer over official weighbridge logs?',
+    hint: 'Always check measured numbers, not rumors.',
+    options: [
+      { id: 'a', label: 'No — verify with real load records', ok: true, msg: 'Good call! Rumors are classic red herrings.' },
+      { id: 'b', label: 'Yes — loud exhaust noise cracks bridges', ok: false, msg: 'Noise doesn’t crack steel girders.' },
+    ],
+  },
+
+  // ===== LEVEL 6: CRANE HOOK (STEEL YARD) =====
+  'h-ev-hook': {
+    prompt: '🪝 Hook Face Check: Bright, flat, sparkly broken surface with zero bending. Does that match a sudden brittle snap?',
+    hint: 'Tough hooks bend slowly; glass-hard brittle steel snaps flat and sparkly.',
+    options: [
+      { id: 'a', label: 'Yes — classic brittle fracture with zero warning', ok: true, msg: 'Sharp eyes! Now find out why the steel was so brittle.' },
+      { id: 'b', label: 'No — it slowly stretched open like rubber', ok: false, msg: 'Zero bending or stretching happened here!' },
+    ],
+  },
+  'h-ev-log': {
+    prompt: '📊 Load Log Check: Safe limit = 10 tonnes. Lifted bundle = 4.2 tonnes. Was Harish overloading?',
+    hint: 'Compare 4.2 against 10.',
+    options: [
+      { id: 'a', label: 'No — 4.2 t is less than half the limit', ok: true, msg: 'Harish cleared by the digital crane log!' },
+      { id: 'b', label: 'Yes — 4.2 t is way over 10 t', ok: false, msg: '4.2 is safely below 10 tonnes.' },
+    ],
+  },
+  'h-ev-invoice': {
+    prompt: '🔥 Heat-Treat Riddle: What happens when you dunk red-hot steel into cold water (quench) and SKIP re-heating (temper)?',
+    hint: 'Think of glass — very hard, yet shatters with one bump!',
+    options: [
+      { id: 'a', label: 'It becomes glass-brittle and snaps easily', ok: true, msg: 'Huge catch! Skipping tempering ruined the hook’s toughness.' },
+      { id: 'b', label: 'It becomes soft like clay', ok: false, msg: 'Quenching makes steel VERY hard, not soft.' },
+    ],
+  },
+  'h-ev-rigging': {
+    prompt: '🪢 Sling Check: All wire strands are smooth and intact. Does that suggest a huge sudden overload yank?',
+    hint: 'Overloads fray or stretch wire ropes first!',
+    options: [
+      { id: 'a', label: 'No — load stayed gentle and normal', ok: true, msg: 'Double proof that Harish didn’t overload the crane.' },
+      { id: 'b', label: 'Yes — clean ropes always mean overload', ok: false, msg: 'Overloads damage wire ropes.' },
+    ],
+  },
+  'h-ev-shackle': {
+    prompt: '🎨 Paint Check: A small scratch sits on the yellow outer paint. Did that scratch snap the thick steel hook?',
+    hint: 'Cosmetic paint wear vs. brittle steel inside!',
+    options: [
+      { id: 'a', label: 'No — just normal paint wear (red herring!)', ok: true, msg: 'Great filter! Don’t get distracted by surface scrapes.' },
+      { id: 'b', label: 'Yes — missing yellow paint weakens steel', ok: false, msg: 'Surface paint scratches don’t cause brittle fracture inside steel.' },
     ],
   },
 };

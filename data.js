@@ -111,6 +111,7 @@ export const BADGES = {
   'badge-l3': { id: 'badge-l3', icon: '🧪', title: 'Rust Buster', desc: 'Solved the Chemical Plant Pipe' },
   'badge-l4': { id: 'badge-l4', icon: '🔥', title: 'Heat Tracker', desc: 'Solved the Power Station Blade' },
   'badge-l5': { id: 'badge-l5', icon: '🌉', title: 'Bridge Guardian', desc: 'Solved the Town Bridge Finale' },
+  'badge-l6': { id: 'badge-l6', icon: '🪝', title: 'Hook Inspector', desc: 'Solved the Steel Yard Crane Hook' },
   'badge-team': { id: 'badge-team', icon: '🤝', title: 'Dream Team', desc: 'Solved a level in Team Up mode' },
 };
 
@@ -295,6 +296,21 @@ export const LEVELS = [
     winSummary: 'You did the right thing! The bad steel got recalled, the bridge was reinforced safely, and the city council set up a safety inspection program keeping local workers employed honestly. You are a Town Legend!',
     loseTip: 'Blaming drivers or staying silent leaves cracked, weak steel holding up the town bridge. Choose safety + truth!',
   },
+  {
+    id: 6,
+    slug: 'crane-hook',
+    tag: 'Level 6 · Bonus Finale',
+    title: 'The Snapped Crane Hook',
+    location: 'Deccan Steel Yard, Nashik',
+    type: 'quick',
+    difficulty: 'Expert',
+    blurb: 'A steel crane hook snapped suddenly like glass under a normal lift. Did the operator overload it, or was tempering skipped?',
+    rewardCoins: 1800,
+    rewardXp: 850,
+    rewardHints: 2,
+    badgeId: 'badge-l6',
+    unlockDefault: false,
+  },
 ];
 
 /* ============ CASE 001 (LEVEL 2: SUGAR MILL) DATA ============ */
@@ -342,14 +358,37 @@ export const OPERATOR_INTERVIEW = {
       prompt: '“Did it only tick when the load was heavy?”',
       answer: '“No, even when the chute was half empty! Once every single turn, same beat. That’s why I thought something was loose.”',
       clue: 'A small ‘tik’ every turn for 3 days usually means a tiny crack slowly opening and closing—not a sudden jam.',
+      tone: 'respect',
+      trustDelta: 20,
     },
     {
       id: 'op-replacement',
       prompt: '“Did anyone check the new rod before fitting it?”',
       answer: '“No sir. It arrived from Ganesh Workshop around midnight. Boss shouted to fit it fast before sunrise. Nobody measured the slot or corners.”',
       clue: 'The new rod went straight into the machine without a single check.',
+      tone: 'respect',
+      trustDelta: 20,
+    },
+    {
+      id: 'op-blame',
+      prompt: '“Be honest — did you doze off and jam wet cane in the rollers?”',
+      answer: '“I knew you’d just take the boss’s side… check the power meter paper yourself if you don’t believe me.”',
+      clue: 'Blaming Suresh lowered his trust — you can still solve the case using the physical clues!',
+      tone: 'blame',
+      trustDelta: -25,
     },
   ],
+  bonusClue: {
+    id: 'ev-suresh-diary',
+    title: 'Suresh’s Shift Diary (Bonus)',
+    source: 'Suresh (High Trust)',
+    category: 'Bonus',
+    icon: 'book',
+    summary: 'Handwritten log showing the soft “tik… tik…” sound began 3 nights earlier at normal 144 A load.',
+    detail: 'Because you listened respectfully, Suresh trusted you with his pocket diary — dated 11 March: “Small click every turn near gear slot. Told daytime foreman; he said wait till Sunday.”',
+    boardSlot: 'failure',
+    isBonus: true,
+  },
 };
 
 export const EVIDENCE = {
@@ -443,6 +482,31 @@ export const EVIDENCE = {
     summary: 'The metal itself is normal strength from edge to center. Not cheap or ruined steel.',
     detail: 'Three small poke tests from edge to middle all landed right inside the safe green zone. (Tiny desk note: minor dirt from Bharat Alloy Traders—keep an eye on them in later levels!)',
     boardSlot: 'red-herring',
+    isRedHerring: true,
+    redHerringWhy: 'It’s easy to suspect cheap weak steel when a rod snaps. Here, all 3 poke tests landed in the safe green zone — the steel was fine; the sharp corner shape caused the snap.',
+  },
+  'ev-wet-cane': {
+    id: 'ev-wet-cane',
+    title: 'Damp Cane Delivery Slip',
+    source: 'Chute clipboard',
+    category: 'Slip',
+    icon: 'receipt',
+    summary: 'Morning rain left the last cane cart slightly damp before crushing.',
+    detail: 'The slip says “1 cart damp cane at 1:30 AM.” The boss assumed wet cane jammed the rollers — yet the power meter never rose past 145 A.',
+    boardSlot: 'red-herring',
+    isRedHerring: true,
+    redHerringWhy: 'Damp cane sounds like a classic jam excuse, which fooled the boss. The power meter paper proved load stayed calm (~145 A vs 180 A red line) the whole night.',
+  },
+  'ev-suresh-diary': {
+    id: 'ev-suresh-diary',
+    title: 'Suresh’s Shift Diary (Bonus)',
+    source: 'Suresh (High Trust)',
+    category: 'Bonus',
+    icon: 'book',
+    summary: 'Handwritten log showing the soft “tik… tik…” sound began 3 nights earlier at normal 144 A load.',
+    detail: 'Because you listened respectfully, Suresh trusted you with his pocket diary — dated 11 March: “Small click every turn near gear slot. Told daytime foreman; he said wait till Sunday.”',
+    boardSlot: 'failure',
+    isBonus: true,
   },
   'ev-stress': {
     id: 'ev-stress',
@@ -463,6 +527,7 @@ export const HOTSPOTS = [
   { id: 'hs-ammeter', evidenceId: 'ev-ammeter', label: 'Power Meter', shortTag: 'Meter', x: 90, y: 47, isMeterPuzzle: true },
   { id: 'hs-operator', evidenceId: 'ev-operator', label: 'Talk to Suresh', shortTag: 'Suresh', x: 65, y: 53, isInterview: true, avatar: 'assets/operator_portrait.jpg' },
   { id: 'hs-jobcard', evidenceId: 'ev-jobcard', label: 'Workshop Slip', shortTag: 'Slip', x: 26, y: 51 },
+  { id: 'hs-wetcane', evidenceId: 'ev-wet-cane', label: 'Damp Cane Slip', shortTag: 'Slip', x: 16, y: 76 },
 ];
 
 export const LAB_TESTS = [

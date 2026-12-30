@@ -27,28 +27,16 @@ import {
   buildCornerForceSVG,
   buildHardnessLabHTML,
   buildSEMLabHTML,
+  buildCaseRecapHTML,
+  wireCaseRecap,
 } from './visuals.js';
 import { FULL_EXTRA_CASES } from './cases.js';
 import { createExtraCaseState, renderExtraCase } from './extraCaseUI.js';
 import { getCluePuzzle } from './cluePuzzles.js';
+import { getDailyCaseForDate, getYesterdayDateKey, getEffectiveStreak } from './dailyCases.js';
+import { getLang, setLang, t } from './i18n.js';
 
 const STORAGE_KEY = 'failure_detective_v2';
-
-function loadStore() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return {
-    activePlayer: 'Player 1',
-    profiles: {
-      'Player 1': makeProfile('Player 1'),
-    },
-    soloBoard: DEFAULT_SOLO_BOARD,
-    teamBoard: DEFAULT_TEAM_BOARD,
-    team: null, // { active, name, code, members: [{name, role}], turnIdx, notes: [{from, text}] }
-  };
-}
 
 function makeProfile(name) {
   return {
@@ -59,7 +47,52 @@ function makeProfile(name) {
     unlockedLevels: [1], // Strictly sequential: pass Level 1 to unlock Level 2!
     completedLevels: {}, // { levelId: { stars, bestScore } }
     badges: [],
+    daily: { lastDate: null, streak: 0, attempts: {} },
   };
+}
+
+function normalizeStore(raw) {
+  const base = {
+    activePlayer: 'Player 1',
+    profiles: { 'Player 1': makeProfile('Player 1') },
+    soloBoard: DEFAULT_SOLO_BOARD,
+    teamBoard: DEFAULT_TEAM_BOARD,
+    team: null,
+    lang: 'en',
+  };
+  if (!raw || typeof raw !== 'object') return base;
+  const out = { ...base, ...raw };
+  if (!out.lang) out.lang = 'en';
+  if (!out.profiles || typeof out.profiles !== 'object') out.profiles = { 'Player 1': makeProfile('Player 1') };
+  for (const [k, prof] of Object.entries(out.profiles)) {
+    const def = makeProfile(k);
+    out.profiles[k] = {
+      ...def,
+      ...prof,
+      xp: Math.max(0, Number(prof?.xp) || 0),
+      coins: Math.max(0, Number(prof?.coins) ?? def.coins),
+      hintTokens: Math.max(0, Number(prof?.hintTokens) ?? def.hintTokens),
+      unlockedLevels: Array.isArray(prof?.unlockedLevels) && prof.unlockedLevels.length ? prof.unlockedLevels : [1],
+      completedLevels: prof?.completedLevels && typeof prof.completedLevels === 'object' ? prof.completedLevels : {},
+      badges: Array.isArray(prof?.badges) ? prof.badges : [],
+      daily: {
+        lastDate: prof?.daily?.lastDate || null,
+        streak: Math.max(0, Number(prof?.daily?.streak) || 0),
+        attempts: prof?.daily?.attempts && typeof prof.daily.attempts === 'object' ? prof.daily.attempts : {},
+      },
+    };
+  }
+  if (!Array.isArray(out.soloBoard)) out.soloBoard = DEFAULT_SOLO_BOARD;
+  if (!Array.isArray(out.teamBoard)) out.teamBoard = DEFAULT_TEAM_BOARD;
+  return out;
+}
+
+function loadStore() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return normalizeStore(JSON.parse(raw));
+  } catch {}
+  return normalizeStore(null);
 }
 
 function saveStore() {
@@ -85,6 +118,7 @@ function makeSugarState() {
     discountFactor: labDiscount ? 0.8 : 1,
     askedBriefingIds: [],
     askedOperatorIds: [],
+    operatorTrust: 50,
     collectedEvidence: [],
     completedTests: [],
     activeTestId: null,
@@ -99,7 +133,7 @@ function makeSugarState() {
     board: { root: [], mechanism: [], failure: [] },
     boardHintIdx: 0,
     selectedCardId: null,
-    reportDraft: { cause: '', party: '', fix: '', citations: [], notes: '' },
+    reportDraft: { cause: '', party: '', fix: '', citations: [], confidence: 'medium', notes: '' },
     submittedResult: null,
   };
 }
@@ -161,14 +195,53 @@ function setupDialogFallbacks() {
 }
 
 /* ============ REWARDS & LEADERBOARD SYNC ============ */
-function awardLevelRewards({ levelId, stars, score, bonusCoins = 0, extraBadgeId = null }) {
+function computeConfidenceDelta(confidence, isCorrect) {
+  if (isCorrect) {
+    if (confidence === 'high') return 100;
+    if (confidence === 'medium') return 40;
+    return 0;
+  }
+  return confidence === 'high' ? -40 : 0;
+}
+
+function applyConfidenceAdjustment(confidence, isCorrect) {
+  const profile = me();
+  const delta = computeConfidenceDelta(confidence, isCorrect);
+  const before = profile.xp;
+  profile.xp = Math.max(0, profile.xp + delta);
+  const applied = profile.xp - before;
+  syncSoloLeaderboard(profile);
+  saveStore();
+  updateHUD();
+  return { confidence, delta, applied, xpAfter: profile.xp };
+}
+
+function buildRedHerringHTML(evList) {
+  const herrings = evList.filter(ev => ev?.isRedHerring);
+  if (!herrings.length) return '';
+  return `
+    <div class="rh-box">
+      <h3>${t('ec.rhTitle')}</h3>
+      <p style="margin:0; font-size:0.86rem; color:var(--ink-soft);">${t('ec.rhSub')}</p>
+      ${herrings.map(ev => {
+        const keyMap = { 'g-ev-rh-mud': ['l1.ev.mud.title', 'l1.ev.mud.why'] };
+        const title = keyMap[ev.id] ? t(keyMap[ev.id][0], null, ev.title) : ev.title;
+        const why = keyMap[ev.id] ? t(keyMap[ev.id][1], null, ev.redHerringWhy) : ev.redHerringWhy;
+        return `<div class="rh-item"><strong>${title}:</strong> ${why}</div>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+function awardLevelRewards({ levelId, stars, score, bonusCoins = 0, extraBadgeId = null, confidence = 'medium' }) {
   const profile = me();
   const lvl = LEVELS.find(l => l.id === levelId);
   const firstTime = !profile.completedLevels[levelId];
   const coinsEarned = firstTime ? lvl.rewardCoins + bonusCoins : Math.round((lvl.rewardCoins + bonusCoins) * 0.35);
   const teamBonusXp = store.team?.active ? 50 : 0;
   const peopleBonus = store.team?.active && store.team.members.some(m => m.role === 'people') ? 25 : 0;
-  const xpEarned = (firstTime ? lvl.rewardXp : Math.round(lvl.rewardXp * 0.3)) + teamBonusXp + peopleBonus;
+  const confBonus = computeConfidenceDelta(confidence, true);
+  const xpEarned = Math.max(0, (firstTime ? lvl.rewardXp : Math.round(lvl.rewardXp * 0.3)) + teamBonusXp + peopleBonus + confBonus);
   const hintsEarned = firstTime ? lvl.rewardHints : 0;
   const inspectorBonus = store.team?.active && store.team.members.some(m => m.role === 'inspector') ? 1 : 0;
 
@@ -210,7 +283,7 @@ function awardLevelRewards({ levelId, stars, score, bonusCoins = 0, extraBadgeId
   }
   saveStore();
   updateHUD();
-  return { coinsEarned, xpEarned, hintsEarned: hintsEarned + inspectorBonus, newBadges, unlockedNext, firstTime };
+  return { coinsEarned, xpEarned, confBonus, confidence, hintsEarned: hintsEarned + inspectorBonus, newBadges, unlockedNext, firstTime };
 }
 
 function syncSoloLeaderboard(profile) {
@@ -268,8 +341,9 @@ function goToScreen(name) {
   $('#hud-budget').hidden = !inSugar;
   $('#hud-level-tag').textContent = inSugar ? 'Level 2 · Sugar Mill' : name === 'quick-case' ? `Level ${activeQuickLevelId}` : 'Failure Detective';
 
-  // Team turn bar visible inside levels when Team Up is active
+  // Team turn bar & Evidence Notebook button visible inside levels
   const inPlayable = inSugar || name === 'quick-case';
+  $('#btn-notebook').hidden = !inPlayable;
   $('#team-bar').hidden = !(store.team?.active && inPlayable);
   if (store.team?.active) updateTeamBar();
 
@@ -306,6 +380,166 @@ function updateHUD() {
   const tBtn = $('#btn-team-open');
   tBtn.classList.toggle('is-active', !!store.team?.active);
   tBtn.textContent = store.team?.active ? `🤝 ${store.team.name}` : '🤝 Team Up';
+  const nbBtn = $('#btn-notebook');
+  if (nbBtn) {
+    const activeClues = getActiveCaseClues();
+    nbBtn.textContent = t('hud.notebook', { n: activeClues.items.length });
+  }
+  const langBtn = $('#btn-lang-toggle');
+  if (langBtn) {
+    langBtn.textContent = getLang() === 'hi' ? 'EN' : 'हिंदी';
+    langBtn.title = getLang() === 'hi' ? 'Switch to English' : 'हिंदी में बदलें';
+  }
+  applyStaticTranslations();
+}
+
+function applyStaticTranslations() {
+  const brand = $('.brand-name');
+  if (brand) brand.textContent = t('app.title');
+  const lvlNav = $('#main-nav [data-screen="levels"]');
+  if (lvlNav) lvlNav.textContent = t('nav.levels');
+  const lbNav = $('#main-nav [data-screen="leaderboard"]');
+  if (lbNav) lbNav.textContent = t('nav.leaderboard');
+  const guideBtn = $('#btn-notes');
+  if (guideBtn) guideBtn.textContent = t('hud.guide');
+  const soundBtn = $('#btn-sound');
+  if (soundBtn) soundBtn.textContent = t('hud.sound');
+  const moneyBtn = $('#hud-coins');
+  if (moneyBtn) moneyBtn.title = t('hud.walletTitle');
+
+  // Cover text
+  const tab = $('.folder-tab');
+  if (tab) tab.textContent = t('cover.tab');
+  const sub = $('.cover-sub');
+  if (sub) sub.textContent = t('cover.sub');
+  const lead = $('.cover-lead');
+  if (lead) lead.textContent = t('cover.lead');
+  const startBtn = $('#btn-start');
+  if (startBtn) startBtn.textContent = t('cover.start');
+  const guideCov = $('#btn-title-notes');
+  if (guideCov) guideCov.textContent = t('cover.guide');
+  const nameLbl = $('label[for="cover-player-name"]');
+  if (nameLbl) nameLbl.innerHTML = `<strong>${t('cover.nameLabel')}</strong>`;
+
+  // Levels map headings
+  const lh = $('#levels-heading');
+  if (lh) lh.textContent = t('levels.heading');
+  const lTeam = $('#btn-levels-team');
+  if (lTeam) lTeam.textContent = t('levels.teamBtn');
+  const qcBack = $('#screen-quick-case [data-go="levels"]');
+  if (qcBack) qcBack.textContent = t('nav.backLevels');
+}
+
+function toggleLanguage() {
+  const next = getLang() === 'hi' ? 'en' : 'hi';
+  setLang(next);
+  store.lang = next;
+  saveStore();
+  updateHUD();
+  if (currentScreen === 'levels') renderLevels();
+  if (currentScreen === 'quick-case') renderQuickCase();
+  if (currentScreen === 'leaderboard') renderLeaderboard();
+  if (currentScreen === 'consequence') renderConsequence();
+  toast(t('toast.langSwitched'));
+}
+
+function getActiveCaseClues() {
+  if (SUGAR_SCREENS.has(currentScreen)) {
+    return {
+      caseTitle: 'Level 2 · The Sugar Mill Shaft',
+      items: sugar.collectedEvidence.map(id => EVIDENCE[id]).filter(Boolean),
+    };
+  }
+  if (currentScreen === 'quick-case' && extraCaseState) {
+    const c = FULL_EXTRA_CASES[extraCaseState.levelId];
+    return {
+      caseTitle: `Level ${c.id} · ${c.title}`,
+      items: extraCaseState.collected.map(id => c.evidence[id]).filter(Boolean),
+    };
+  }
+  return { caseTitle: '', items: [] };
+}
+
+function openNotebookDialog() {
+  const { caseTitle, items } = getActiveCaseClues();
+  $('#nb-dialog-kicker').textContent = caseTitle || 'Case Notebook';
+  const body = $('#nb-dialog-body');
+  if (items.length === 0) {
+    body.innerHTML = `<div class="note-strip" style="margin:0;">You haven’t collected any clues yet. Explore the scene or run a lab check to fill your notebook!</div>`;
+    $('#dialog-notebook').showModal();
+    return;
+  }
+
+  let leftId = items[0].id;
+  let rightId = items.length > 1 ? items[1].id : items[0].id;
+
+  const renderCard = (ev) => `
+    <div class="nb-compare-card">
+      <div class="nb-compare-meta">
+        <span>${ev.source || 'Case'}</span>
+        <span>${ev.category || 'Clue'}</span>
+      </div>
+      <h4>${ev.title}</h4>
+      <p><strong>${ev.summary}</strong></p>
+      <p style="color:#4a4439;">${ev.detail || ''}</p>
+    </div>
+  `;
+
+  const render = () => {
+    const leftEv = items.find(i => i.id === leftId) || items[0];
+    const rightEv = items.find(i => i.id === rightId) || items[0];
+    body.innerHTML = `
+      <div class="nb-compare-box">
+        <p class="small-heading" style="margin:0 0 0.55rem;">Compare any two clues side by side</p>
+        <div class="nb-compare-selectors">
+          <div>
+            <label for="nb-select-left">Clue A</label>
+            <select id="nb-select-left">
+              ${items.map(ev => `<option value="${ev.id}" ${ev.id === leftEv.id ? 'selected' : ''}>${ev.title} (${ev.source})</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label for="nb-select-right">Clue B</label>
+            <select id="nb-select-right">
+              ${items.map(ev => `<option value="${ev.id}" ${ev.id === rightEv.id ? 'selected' : ''}>${ev.title} (${ev.source})</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="nb-compare-grid">
+          ${renderCard(leftEv)}
+          ${renderCard(rightEv)}
+        </div>
+      </div>
+
+      <div>
+        <p class="small-heading" style="margin:0 0 0.5rem;">All Collected Clues (${items.length})</p>
+        <div class="nb-list">
+          ${items.map(ev => `
+            <div class="nb-item">
+              <div class="nb-item-head">
+                <strong>${ev.title}</strong>
+                <span class="nb-item-source">Source: ${ev.source}${ev.category ? ` · ${ev.category}` : ''}</span>
+              </div>
+              <p>${ev.summary}</p>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    $('#nb-select-left', body).addEventListener('change', (e) => {
+      leftId = e.target.value;
+      sfx.click();
+      render();
+    });
+    $('#nb-select-right', body).addEventListener('change', (e) => {
+      rightId = e.target.value;
+      sfx.click();
+      render();
+    });
+  };
+
+  render();
+  $('#dialog-notebook').showModal();
 }
 
 function buyHintWithMoney() {
@@ -313,7 +547,7 @@ function buyHintWithMoney() {
   const cost = 100;
   if (p.coins < cost) {
     sfx.error();
-    toast(`Need ${formatINR(cost)} to buy a Hint. Pass a level to earn more money!`);
+    toast(t('toast.buyHintNeed', { amt: formatINR(cost) }));
     return;
   }
   p.coins -= cost;
@@ -322,7 +556,7 @@ function buyHintWithMoney() {
   saveStore();
   updateHUD();
   sfx.clue();
-  toast(`Bought +1 Hint for ${formatINR(cost)}! Wallet: ${formatINR(p.coins)}`);
+  toast(t('toast.boughtHint', { amt: formatINR(cost), wallet: formatINR(p.coins) }));
   if (currentScreen === 'levels') renderLevels();
   if (currentScreen === 'leaderboard') renderLeaderboard();
 }
@@ -368,7 +602,7 @@ function launchLevel(id) {
   if (!lvl) return;
   if (!me().unlockedLevels.includes(id)) {
     sfx.error();
-    toast(`🔒 Pass Level ${id - 1} first to play Level ${id}!`);
+    toast(t('toast.locked', { prev: id - 1, id }));
     openLevelPreview(id);
     return;
   }
@@ -410,19 +644,25 @@ function renderLevels() {
   `;
   $('#btn-buy-hint-dash').addEventListener('click', buyHintWithMoney);
 
+  renderDailyCaseCard();
+
   $('#levels-grid').innerHTML = LEVELS.map(lvl => {
     const unlocked = p.unlockedLevels.includes(lvl.id);
     const done = p.completedLevels[lvl.id];
     const starsStr = done ? '⭐'.repeat(done.stars) + '☆'.repeat(3 - done.stars) : unlocked ? '☆☆☆' : '🔒';
+    const title = t(`l${lvl.id}.title`, null, lvl.title);
+    const tag = t(`l${lvl.id}.tag`, null, lvl.tag);
+    const loc = t(`l${lvl.id}.location`, null, lvl.location);
+    const blurb = t(`l${lvl.id}.blurb`, null, lvl.blurb);
     return `
       <article class="level-card ${done ? 'is-cleared' : ''} ${!unlocked ? 'is-locked' : ''}">
         <div class="level-top">
-          <span class="level-tag">${done ? 'Cleared ✓' : lvl.tag}</span>
+          <span class="level-tag">${done ? t('levels.cleared') : tag}</span>
           <span class="level-stars" aria-label="${done ? done.stars : 0} stars">${starsStr}</span>
         </div>
-        <h3>${lvl.title}</h3>
-        <p class="level-loc">📍 ${lvl.location} · ${lvl.difficulty}</p>
-        <p class="level-blurb">${lvl.blurb}</p>
+        <h3>${title}</h3>
+        <p class="level-loc">📍 ${loc} · ${lvl.difficulty}</p>
+        <p class="level-blurb">${blurb}</p>
         <div class="level-reward-row">
           <span>💰 +${formatINR(lvl.rewardCoins)}</span>
           <span>⚡ +${lvl.rewardXp} XP</span>
@@ -431,9 +671,9 @@ function renderLevels() {
         </div>
         <div class="level-actions">
           <button type="button" class="${done ? 'btn-secondary' : 'btn-primary'}" data-play-level="${lvl.id}" ${!unlocked ? 'disabled' : ''}>
-            ${!unlocked ? `🔒 Pass Level ${lvl.id - 1} to Play` : done ? 'Play again' : lvl.type === 'full' ? 'Play Full Case →' : 'Play Level →'}
+            ${!unlocked ? t('levels.lockedBtn', { prev: lvl.id - 1 }) : done ? t('levels.playAgain') : lvl.type === 'full' ? t('levels.playFull') : t('levels.playLevel')}
           </button>
-          <button type="button" class="btn-secondary" data-read-level="${lvl.id}" title="Anyone can read this level's story">Read Story</button>
+          <button type="button" class="btn-secondary" data-read-level="${lvl.id}" title="Anyone can read this level's story">${t('levels.readStory')}</button>
         </div>
       </article>
     `;
@@ -447,12 +687,75 @@ function renderLevels() {
   });
 }
 
+/* ============ DAILY MINI-CASE (1 ATTEMPT / PROFILE / DAY) ============ */
+function renderDailyCaseCard() {
+  const card = $('#daily-case-card');
+  if (!card) return;
+  const p = me();
+  if (!p.daily) p.daily = { lastDate: null, streak: 0, attempts: {} };
+  const { dateKey, caseData, dayNumber } = getDailyCaseForDate();
+  const attempt = p.daily.attempts[dateKey] || null;
+  const streak = getEffectiveStreak(p.daily);
+
+  card.innerHTML = `
+    <div class="daily-head">
+      <div>
+        <span class="level-tag">${t('daily.tag', { num: dayNumber, date: dateKey })}</span>
+        <h3 id="daily-case-title">${caseData.title} <span style="font-size:0.84rem; font-weight:400; color:var(--ink-soft);">· ${caseData.location}</span></h3>
+      </div>
+      <span class="daily-streak">${t('daily.streak', { n: streak })}</span>
+    </div>
+    <div class="daily-clues">
+      <div class="daily-clue"><strong>${t('daily.clue1')}</strong> ${caseData.clues[0]}</div>
+      <div class="daily-clue"><strong>${t('daily.clue2')}</strong> ${caseData.clues[1]}</div>
+    </div>
+    ${attempt ? `
+      <div class="note-strip ${attempt.ok ? 'is-ok' : 'is-bad'}" style="margin:0.5rem 0 0;">
+        <strong>${attempt.ok ? t('daily.solved') : t('daily.used')}</strong>
+        <p style="margin:0.25rem 0 0;">${caseData.explanation}</p>
+        <p style="margin:0.25rem 0 0; font-size:0.8rem; color:var(--ink-soft);">${t('daily.tomorrow')}</p>
+      </div>
+    ` : `
+      <p class="small-heading" style="margin:0.35rem 0 0;">${t('daily.pick')}</p>
+      <div class="daily-options">
+        ${caseData.options.map(o => `<button type="button" class="q-btn" data-daily-opt="${o.id}"><span>${o.label}</span><span class="q-mark">${t('daily.choose')}</span></button>`).join('')}
+      </div>
+    `}
+  `;
+
+  $$('[data-daily-opt]', card).forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (p.daily.attempts[dateKey]) return;
+      const opt = caseData.options.find(o => o.id === btn.dataset.dailyOpt);
+      if (!opt) return;
+      const yesterday = getYesterdayDateKey();
+      const ok = !!opt.ok;
+      p.daily.attempts[dateKey] = { pickedId: opt.id, ok };
+      if (p.daily.lastDate === yesterday) p.daily.streak = (p.daily.streak || 0) + 1;
+      else p.daily.streak = 1;
+      p.daily.lastDate = dateKey;
+      if (ok) {
+        p.xp += 50;
+        syncSoloLeaderboard(p);
+        sfx.win();
+        toast(`🎉 Daily Mini-Case solved! +50 XP · Streak: ${p.daily.streak} day${p.daily.streak === 1 ? '' : 's'}!`);
+      } else {
+        sfx.error();
+        toast(`Daily Mini-Case logged! Streak: ${p.daily.streak} day${p.daily.streak === 1 ? '' : 's'}.`);
+      }
+      saveStore();
+      updateHUD();
+      renderLevels();
+    });
+  });
+}
+
 /* ============ FULL INTERACTIVE CASE SCREEN (Levels 1, 3, 4, 5) ============ */
 function renderQuickCase() {
   const lvl = FULL_EXTRA_CASES[activeQuickLevelId];
   if (!lvl || !extraCaseState) { goToScreen('levels'); return; }
-  $('#qc-kicker').textContent = `${lvl.tag} · ${lvl.location}`;
-  $('#qc-heading').textContent = lvl.title;
+  $('#qc-kicker').textContent = `${t(`l${activeQuickLevelId}.tag`, null, lvl.tag)} · ${t(`l${activeQuickLevelId}.location`, null, lvl.location)}`;
+  $('#qc-heading').textContent = t(`l${activeQuickLevelId}.title`, null, lvl.title);
 
   renderExtraCase($('#qc-body'), extraCaseState, {
     sfx,
@@ -471,6 +774,12 @@ function renderQuickCase() {
       openPuzzleClueDialog(ev, isUnlocked, onUnlock);
     },
     getWalletMoney: () => me().coins,
+    updateHUD,
+    openNotebook: openNotebookDialog,
+    applyConfidenceAdjustment,
+    buildRedHerringHTML,
+    buildCaseRecapHTML,
+    wireCaseRecap,
   });
 }
 
@@ -511,7 +820,7 @@ function renderLeaderboard() {
               <td class="lb-rank-medal">${medal}</td>
               <td>${r.name} ${isYou ? '(You)' : ''}</td>
               <td class="mono">${r.xp}</td>
-              <td class="mono">${r.levelsCleared}/5</td>
+              <td class="mono">${r.levelsCleared}/${LEVELS.length}</td>
               <td class="mono">⭐ ${r.stars}</td>
               <td class="mono">🪙 ${r.coins}</td>
             </tr>`;
@@ -681,7 +990,7 @@ function openPlayerDialog() {
     <div style="display:grid; gap:0.4rem;">
       ${names.map(n => `
         <button type="button" class="q-btn" data-pick-player="${n}">
-          <span><strong>${n}</strong> — ${store.profiles[n].xp} XP · ${Object.keys(store.profiles[n].completedLevels).length}/5 levels</span>
+          <span><strong>${n}</strong> — ${store.profiles[n].xp} XP · ${Object.keys(store.profiles[n].completedLevels).length}/${LEVELS.length} levels</span>
           <span class="q-mark">${n === store.activePlayer ? 'Active ✓' : 'Play'}</span>
         </button>`).join('')}
     </div>
@@ -798,10 +1107,18 @@ function openEvidenceDialog(evId) {
 function openInterviewDialog() {
   const body = $('#int-dialog-body');
   const renderInterview = () => {
+    const trust = sugar.operatorTrust ?? 50;
+    const trustCls = trust >= 75 ? 'is-high' : trust <= 35 ? 'is-low' : '';
+    const trustLabel = trust >= 75 ? 'High Trust 🤝' : trust <= 35 ? 'Guarded / Upset' : 'Neutral';
+    const bonusUnlocked = trust >= 75 && OPERATOR_INTERVIEW.bonusClue;
+    if (bonusUnlocked && !sugar.collectedEvidence.includes(OPERATOR_INTERVIEW.bonusClue.id)) {
+      collectEvidence(OPERATOR_INTERVIEW.bonusClue.id, true);
+      toast(`🤝 Suresh trusted you! Bonus clue unlocked: ${OPERATOR_INTERVIEW.bonusClue.title}`);
+    }
     const askedHTML = sugar.askedOperatorIds.map(qid => {
       const q = OPERATOR_INTERVIEW.questions.find(i => i.id === qid);
       return `<div class="speech-bubble is-q">${q.prompt}</div>
-              <div class="speech-bubble is-a">${q.answer}<div class="note-strip is-ok" style="margin-top:0.5rem;"><strong>Noted:</strong> ${q.clue}</div></div>`;
+              <div class="speech-bubble is-a">${q.answer}<div class="note-strip ${q.tone === 'blame' ? 'is-bad' : 'is-ok'}" style="margin-top:0.5rem;"><strong>Noted:</strong> ${q.clue}</div></div>`;
     }).join('');
     body.innerHTML = `
       <div class="interview-head">
@@ -809,19 +1126,28 @@ function openInterviewDialog() {
         <div><h2 style="margin:0; font-family:var(--font-serif);">${OPERATOR_INTERVIEW.speaker}</h2>
         <p style="margin:0.15rem 0 0; font-size:0.86rem; color:var(--ink-soft);">${OPERATOR_INTERVIEW.role}</p></div>
       </div>
+      <div class="trust-box">
+        <div class="trust-head"><span>Trust Meter: ${trustLabel}</span><span class="mono">${trust}/100</span></div>
+        <div class="trust-track"><div class="trust-fill ${trustCls}" style="width:${trust}%;"></div></div>
+      </div>
       <div class="dialogue-log">${OPERATOR_INTERVIEW.opening.map(l => `<div class="speech-bubble">${l}</div>`).join('')}${askedHTML}</div>
+      ${bonusUnlocked ? `<div class="trust-bonus-card"><strong>🔓 Bonus Clue Shared: ${OPERATOR_INTERVIEW.bonusClue.title}</strong><p style="margin:0.25rem 0 0;">${OPERATOR_INTERVIEW.bonusClue.detail}</p></div>` : ''}
       <div><p class="small-heading">Ask Suresh:</p><div class="question-list">
         ${OPERATOR_INTERVIEW.questions.map(q => {
           const done = sugar.askedOperatorIds.includes(q.id);
-          return `<button type="button" class="q-btn" data-op-q="${q.id}" ${done ? 'disabled' : ''}><span>${q.prompt}</span><span class="q-mark">${done ? 'Asked' : 'Ask'}</span></button>`;
+          const tag = q.tone === 'blame' ? `<span class="q-tone is-blame">Blaming</span>` : `<span class="q-tone is-kind">Respectful</span>`;
+          return `<button type="button" class="q-btn" data-op-q="${q.id}" ${done ? 'disabled' : ''}><span>${q.prompt}</span><span style="display:flex; gap:0.4rem; align-items:center;">${tag}<span class="q-mark">${done ? 'Asked' : 'Ask'}</span></span></button>`;
         }).join('')}
       </div></div>
     `;
     $$('[data-op-q]', body).forEach(btn => {
       btn.addEventListener('click', () => {
-        if (!sugar.askedOperatorIds.includes(btn.dataset.opQ)) {
-          sugar.askedOperatorIds.push(btn.dataset.opQ);
-          sfx.clue(); renderInterview();
+        const q = OPERATOR_INTERVIEW.questions.find(i => i.id === btn.dataset.opQ);
+        if (q && !sugar.askedOperatorIds.includes(q.id)) {
+          sugar.askedOperatorIds.push(q.id);
+          sugar.operatorTrust = Math.max(0, Math.min(100, (sugar.operatorTrust ?? 50) + (q.trustDelta || 0)));
+          q.tone === 'blame' ? sfx.error() : sfx.clue();
+          renderInterview();
         }
       });
     });
@@ -840,6 +1166,7 @@ function openNotesDialog() {
 function collectEvidence(evId, silent = false) {
   if (!sugar.collectedEvidence.includes(evId)) {
     sugar.collectedEvidence.push(evId);
+    updateHUD();
     if (!silent) { sfx.clue(); toast(`Added to notebook: ${EVIDENCE[evId].title}`); }
   }
 }
@@ -1079,6 +1406,10 @@ function renderReport() {
     return `<label class="option-card ${owned ? '' : 'is-disabled'}"><input type="checkbox" name="citations" value="${ev.id}" ${checked ? 'checked' : ''} ${owned ? '' : 'disabled'}><span><span class="option-title">${ev.title}</span><span class="option-desc">${owned ? ev.source : 'Not found yet'}</span></span></label>`;
   }).join('');
   $$('input[name="citations"]').forEach(cb => cb.addEventListener('change', () => { sugar.reportDraft.citations = $$('input[name="citations"]:checked').map(el => el.value); }));
+  $$('input[name="confidence"]').forEach(r => {
+    r.checked = r.value === (sugar.reportDraft.confidence || 'medium');
+    r.addEventListener('change', () => { sugar.reportDraft.confidence = r.value; });
+  });
   $('#report-notes').value = sugar.reportDraft.notes;
   $('#report-notes').oninput = e => { sugar.reportDraft.notes = e.target.value; };
 }
@@ -1118,6 +1449,8 @@ function handleReportSubmit(e) {
 
   let rewards = null;
   let stars = 0;
+  let confResult = null;
+  const conf = sugar.reportDraft.confidence || 'medium';
   if (outcomeKey === 'correct') {
     stars = accuracy >= 88 && fairness >= 80 ? 3 : accuracy >= 70 ? 2 : 1;
     rewards = awardLevelRewards({
@@ -1126,11 +1459,16 @@ function handleReportSubmit(e) {
       score: Math.round((accuracy + costScore + fairness) / 3),
       bonusCoins: sugar.budgetLeft >= 4000 ? 200 : 0,
       extraBadgeId: sugar.budgetLeft >= 4000 ? 'badge-saver' : null,
+      confidence: conf,
     });
+    confResult = { confidence: conf, applied: rewards.confBonus, xpAfter: me().xp };
     sfx.win();
-  } else sfx.error();
+  } else {
+    confResult = applyConfidenceAdjustment(conf, false);
+    sfx.error();
+  }
 
-  sugar.submittedResult = { outcomeKey, accuracy, costScore, fairness, spent, rewards, stars };
+  sugar.submittedResult = { outcomeKey, accuracy, costScore, fairness, spent, rewards, stars, confResult };
   goToScreen('consequence');
 }
 
@@ -1144,7 +1482,10 @@ function renderConsequence() {
       <span class="ink-stamp ${out.tone === 'success' ? 'is-ok' : 'is-bad'}">${out.stamp}</span>
       <h2 id="consequence-heading" tabindex="-1">${out.headline}</h2>
       <p>${out.summary}</p>
+      ${res.confResult ? `<span class="conf-pill ${res.confResult.applied < 0 ? 'is-penalty' : res.confResult.applied > 0 ? 'is-bonus' : ''}">${t(res.rewards ? 'conf.pillWin' : 'conf.pillLose', { level: t(`conf.${res.confResult.confidence}`), delta: res.confResult.applied > 0 ? `+${res.confResult.applied}` : res.confResult.applied, total: res.confResult.xpAfter })}</span>` : ''}
     </div>
+    ${buildRedHerringHTML(Object.values(EVIDENCE))}
+    ${buildCaseRecapHTML(2, Object.values(EVIDENCE).filter(ev => !sugar.collectedEvidence.includes(ev.id)))}
     ${res.rewards ? `
       <div class="reward-banner">
         <h3>🎉 Level 2 Rewards (${'⭐'.repeat(res.stars)}${'☆'.repeat(3 - res.stars)})</h3>
@@ -1172,12 +1513,14 @@ function renderConsequence() {
     </div>`;
   const l3 = $('#btn-go-l3');
   if (l3) l3.addEventListener('click', () => launchLevel(3));
+  wireCaseRecap($('#consequence-content'), 2);
   $('#btn-replay-l2').addEventListener('click', () => { sugar = makeSugarState(); goToScreen('briefing'); });
   $$('[data-go]', $('#consequence-content')).forEach(b => b.addEventListener('click', () => goToScreen(b.dataset.go)));
 }
 
 /* ============ BOOTSTRAP ============ */
 function init() {
+  setLang(store.lang || 'en');
   setupDialogFallbacks();
   $('#cover-player-name').value = store.activePlayer === 'Player 1' ? '' : store.activePlayer;
 
@@ -1193,6 +1536,8 @@ function init() {
   $('#btn-cover-team').addEventListener('click', openTeamDialog);
   $('#btn-levels-team').addEventListener('click', openTeamDialog);
   $('#btn-team-open').addEventListener('click', openTeamDialog);
+  $('#btn-notebook').addEventListener('click', openNotebookDialog);
+  $('#btn-lang-toggle').addEventListener('click', toggleLanguage);
   $('#btn-title-notes').addEventListener('click', openNotesDialog);
   $('#btn-notes').addEventListener('click', openNotesDialog);
   $('#btn-switch-player').addEventListener('click', openPlayerDialog);
