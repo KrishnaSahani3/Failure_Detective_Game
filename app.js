@@ -36,7 +36,7 @@ import { createExtraCaseState, renderExtraCase } from './extraCaseUI.js';
 import { getCluePuzzle } from './cluePuzzles.js';
 import { getDailyCaseForDate, getYesterdayDateKey, getEffectiveStreak } from './dailyCases.js';
 import { getLang, setLang, t } from './i18n.js';
-import { saveScore } from './leaderboard.js';
+import { saveScore, getTopScores } from './leaderboard.js';
 
 const STORAGE_KEY = 'failure_detective_v2';
 
@@ -799,42 +799,59 @@ function renderLeaderboard() {
   teamBtn.setAttribute('aria-selected', String(lbTab === 'team'));
 
   const wrap = $('#lb-table-wrap');
-  if (lbTab === 'solo') {
-    const rows = [...store.soloBoard].sort((a, b) => b.xp - a.xp || b.stars - a.stars);
-    // Make sure current player appears even before finishing first level
-    if (!rows.some(r => r.name.toLowerCase() === me().name.toLowerCase() && !r.isDemo)) {
-      rows.push({
-        name: me().name,
-        xp: me().xp,
-        coins: me().coins,
-        levelsCleared: Object.keys(me().completedLevels).length,
-        stars: Object.values(me().completedLevels).reduce((a, c) => a + c.stars, 0),
-        badgeCount: me().badges.length,
-        isDemo: false,
-      });
-      rows.sort((a, b) => b.xp - a.xp);
-    }
+  const medalFor = (i) => i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
+
+  const drawSolo = (rows) => {
     wrap.innerHTML = `
       <h3 style="margin:0 0 0.65rem; font-family:var(--font-serif);">Top Solo Detectives</h3>
       <table class="lb-table">
         <thead><tr><th>#</th><th>Player</th><th>XP</th><th>Levels</th><th>Stars</th><th>Coins</th></tr></thead>
         <tbody>
           ${rows.map((r, i) => {
-      const isYou = !r.isDemo && r.name.toLowerCase() === me().name.toLowerCase();
-      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
-      return `<tr class="${isYou ? 'is-you' : ''}">
-              <td class="lb-rank-medal">${medal}</td>
+            const isYou = !r.isDemo && r.name.toLowerCase() === me().name.toLowerCase();
+            return `<tr class="${isYou ? 'is-you' : ''}">
+              <td class="lb-rank-medal">${medalFor(i)}</td>
               <td>${r.name} ${isYou ? '(You)' : ''}</td>
               <td class="mono">${r.xp}</td>
               <td class="mono">${r.levelsCleared}/${LEVELS.length}</td>
               <td class="mono">⭐ ${r.stars}</td>
               <td class="mono">🪙 ${r.coins}</td>
             </tr>`;
-    }).join('')}
+          }).join('')}
         </tbody>
       </table>
       <p style="margin:0.75rem 0 0; font-size:0.8rem; color:var(--ink-soft);">Want friends to compete on this device? Click <strong>Switch / Add Player</strong> above!</p>
     `;
+  };
+
+  if (lbTab === 'solo') {
+    const p = me();
+    const yourRow = {
+      name: p.name,
+      xp: p.xp,
+      coins: p.coins,
+      levelsCleared: Object.keys(p.completedLevels).length,
+      stars: Object.values(p.completedLevels).reduce((a, c) => a + c.stars, 0),
+      isDemo: false,
+    };
+    const demoRows = store.soloBoard.filter(r => r.isDemo);
+    const sortRows = (rows) => rows.sort((a, b) => b.xp - a.xp || b.stars - a.stars);
+
+    // 1. Pehle local data turant dikhao
+    drawSolo(sortRows([yourRow, ...demoRows]));
+
+    // 2. Phir Supabase se online scores lo
+    getTopScores(20).then(online => {
+      if (lbTab !== 'solo' || currentScreen !== 'leaderboard') return;
+      const me_name = p.name.toLowerCase();
+      const onlineRows = online
+        .filter(r => r.name.toLowerCase() !== me_name)
+        .map(r => ({
+          name: r.name, xp: r.xp, coins: r.coins,
+          levelsCleared: r.cleared, stars: r.stars, isDemo: false,
+        }));
+      drawSolo(sortRows([yourRow, ...onlineRows, ...demoRows]));
+    }).catch(err => console.warn('Online leaderboard load failed', err));
   } else {
     const rows = [...store.teamBoard].sort((a, b) => b.score - a.score);
     wrap.innerHTML = `
@@ -843,16 +860,15 @@ function renderLeaderboard() {
         <thead><tr><th>#</th><th>Team</th><th>Players</th><th>Code</th><th>Score</th></tr></thead>
         <tbody>
           ${rows.map((r, i) => {
-      const isYou = store.team && r.code === store.team.code;
-      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
-      return `<tr class="${isYou ? 'is-you' : ''}">
-              <td class="lb-rank-medal">${medal}</td>
+            const isYou = store.team && r.code === store.team.code;
+            return `<tr class="${isYou ? 'is-you' : ''}">
+              <td class="lb-rank-medal">${medalFor(i)}</td>
               <td>${r.team} ${isYou ? '(Your Team)' : ''}</td>
               <td>${r.members}</td>
               <td class="mono">${r.code}</td>
               <td class="mono">${r.score}</td>
             </tr>`;
-    }).join('')}
+          }).join('')}
         </tbody>
       </table>
       <p style="margin:0.75rem 0 0; font-size:0.8rem; color:var(--ink-soft);">Click <strong>🤝 Team Up</strong> in the top bar to form a 2–3 player squad and climb this board together.</p>
