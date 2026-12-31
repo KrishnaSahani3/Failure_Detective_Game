@@ -1,4 +1,5 @@
 import {
+
   CASE_CONFIG,
   LEVELS,
   BADGES,
@@ -35,6 +36,7 @@ import { createExtraCaseState, renderExtraCase } from './extraCaseUI.js';
 import { getCluePuzzle } from './cluePuzzles.js';
 import { getDailyCaseForDate, getYesterdayDateKey, getEffectiveStreak } from './dailyCases.js';
 import { getLang, setLang, t } from './i18n.js';
+import { saveScore } from './leaderboard.js';
 
 const STORAGE_KEY = 'failure_detective_v2';
 
@@ -91,14 +93,14 @@ function loadStore() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return normalizeStore(JSON.parse(raw));
-  } catch {}
+  } catch { }
   return normalizeStore(null);
 }
 
 function saveStore() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-  } catch {}
+  } catch { }
 }
 
 let store = loadStore();
@@ -159,7 +161,7 @@ function playTone(freq = 480, dur = 0.07, type = 'sine', vol = 0.04) {
     g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
     osc.connect(g); g.connect(audioCtx.destination);
     osc.start(); osc.stop(audioCtx.currentTime + dur);
-  } catch {}
+  } catch { }
 }
 const sfx = {
   click: () => playTone(440, 0.04, 'triangle', 0.025),
@@ -224,11 +226,11 @@ function buildRedHerringHTML(evList) {
       <h3>${t('ec.rhTitle')}</h3>
       <p style="margin:0; font-size:0.86rem; color:var(--ink-soft);">${t('ec.rhSub')}</p>
       ${herrings.map(ev => {
-        const keyMap = { 'g-ev-rh-mud': ['l1.ev.mud.title', 'l1.ev.mud.why'] };
-        const title = keyMap[ev.id] ? t(keyMap[ev.id][0], null, ev.title) : ev.title;
-        const why = keyMap[ev.id] ? t(keyMap[ev.id][1], null, ev.redHerringWhy) : ev.redHerringWhy;
-        return `<div class="rh-item"><strong>${title}:</strong> ${why}</div>`;
-      }).join('')}
+    const keyMap = { 'g-ev-rh-mud': ['l1.ev.mud.title', 'l1.ev.mud.why'] };
+    const title = keyMap[ev.id] ? t(keyMap[ev.id][0], null, ev.title) : ev.title;
+    const why = keyMap[ev.id] ? t(keyMap[ev.id][1], null, ev.redHerringWhy) : ev.redHerringWhy;
+    return `<div class="rh-item"><strong>${title}:</strong> ${why}</div>`;
+  }).join('')}
     </div>
   `;
 }
@@ -282,6 +284,10 @@ function awardLevelRewards({ levelId, stars, score, bonusCoins = 0, extraBadgeId
     syncTeamLeaderboard(xpEarned + score);
   }
   saveStore();
+  const totalStars = Object.values(profile.completedLevels).reduce((a, c) => a + c.stars, 0);
+  const clearedCount = Object.keys(profile.completedLevels).length;
+  saveScore({ name: profile.name, xp: profile.xp, coins: profile.coins, stars: totalStars, cleared: clearedCount })
+    .catch(err => console.warn('Leaderboard save failed', err));
   updateHUD();
   return { coinsEarned, xpEarned, confBonus, confidence, hintsEarned: hintsEarned + inspectorBonus, newBadges, unlockedNext, firstTime };
 }
@@ -814,9 +820,9 @@ function renderLeaderboard() {
         <thead><tr><th>#</th><th>Player</th><th>XP</th><th>Levels</th><th>Stars</th><th>Coins</th></tr></thead>
         <tbody>
           ${rows.map((r, i) => {
-            const isYou = !r.isDemo && r.name.toLowerCase() === me().name.toLowerCase();
-            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
-            return `<tr class="${isYou ? 'is-you' : ''}">
+      const isYou = !r.isDemo && r.name.toLowerCase() === me().name.toLowerCase();
+      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
+      return `<tr class="${isYou ? 'is-you' : ''}">
               <td class="lb-rank-medal">${medal}</td>
               <td>${r.name} ${isYou ? '(You)' : ''}</td>
               <td class="mono">${r.xp}</td>
@@ -824,7 +830,7 @@ function renderLeaderboard() {
               <td class="mono">⭐ ${r.stars}</td>
               <td class="mono">🪙 ${r.coins}</td>
             </tr>`;
-          }).join('')}
+    }).join('')}
         </tbody>
       </table>
       <p style="margin:0.75rem 0 0; font-size:0.8rem; color:var(--ink-soft);">Want friends to compete on this device? Click <strong>Switch / Add Player</strong> above!</p>
@@ -837,16 +843,16 @@ function renderLeaderboard() {
         <thead><tr><th>#</th><th>Team</th><th>Players</th><th>Code</th><th>Score</th></tr></thead>
         <tbody>
           ${rows.map((r, i) => {
-            const isYou = store.team && r.code === store.team.code;
-            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
-            return `<tr class="${isYou ? 'is-you' : ''}">
+      const isYou = store.team && r.code === store.team.code;
+      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
+      return `<tr class="${isYou ? 'is-you' : ''}">
               <td class="lb-rank-medal">${medal}</td>
               <td>${r.team} ${isYou ? '(Your Team)' : ''}</td>
               <td>${r.members}</td>
               <td class="mono">${r.code}</td>
               <td class="mono">${r.score}</td>
             </tr>`;
-          }).join('')}
+    }).join('')}
         </tbody>
       </table>
       <p style="margin:0.75rem 0 0; font-size:0.8rem; color:var(--ink-soft);">Click <strong>🤝 Team Up</strong> in the top bar to form a 2–3 player squad and climb this board together.</p>
@@ -905,7 +911,7 @@ function openTeamDialog() {
   `;
 
   $('#btn-copy-code', body).addEventListener('click', () => {
-    navigator.clipboard?.writeText(code).catch(() => {});
+    navigator.clipboard?.writeText(code).catch(() => { });
     toast(`Squad code ${code} copied!`);
   });
   const leaveBtn = $('#btn-leave-team', body);
@@ -1060,10 +1066,10 @@ function openPuzzleClueDialog(ev, alreadyUnlocked, onUnlock) {
         <p style="margin:0 0 0.65rem; font-size:0.95rem;">${puzzle.prompt}</p>
         <div class="puzzle-btns">
           ${puzzle.options.map(o => {
-            let cls = 'btn-chip';
-            if (pickedId === o.id) cls += o.ok ? ' is-correct' : ' is-wrong';
-            return `<button type="button" class="${cls}" data-cp-opt="${o.id}">${o.label}</button>`;
-          }).join('')}
+      let cls = 'btn-chip';
+      if (pickedId === o.id) cls += o.ok ? ' is-correct' : ' is-wrong';
+      return `<button type="button" class="${cls}" data-cp-opt="${o.id}">${o.label}</button>`;
+    }).join('')}
         </div>
         ${pickedOpt && !pickedOpt.ok ? `<p class="puzzle-msg bad"><strong>Not quite:</strong> ${pickedOpt.msg}</p>` : ''}
         ${showHint ? `<p class="puzzle-msg" style="color:#4f4318;"><strong>Hint:</strong> ${puzzle.hint}</p>` : ''}
@@ -1134,10 +1140,10 @@ function openInterviewDialog() {
       ${bonusUnlocked ? `<div class="trust-bonus-card"><strong>🔓 Bonus Clue Shared: ${OPERATOR_INTERVIEW.bonusClue.title}</strong><p style="margin:0.25rem 0 0;">${OPERATOR_INTERVIEW.bonusClue.detail}</p></div>` : ''}
       <div><p class="small-heading">Ask Suresh:</p><div class="question-list">
         ${OPERATOR_INTERVIEW.questions.map(q => {
-          const done = sugar.askedOperatorIds.includes(q.id);
-          const tag = q.tone === 'blame' ? `<span class="q-tone is-blame">Blaming</span>` : `<span class="q-tone is-kind">Respectful</span>`;
-          return `<button type="button" class="q-btn" data-op-q="${q.id}" ${done ? 'disabled' : ''}><span>${q.prompt}</span><span style="display:flex; gap:0.4rem; align-items:center;">${tag}<span class="q-mark">${done ? 'Asked' : 'Ask'}</span></span></button>`;
-        }).join('')}
+      const done = sugar.askedOperatorIds.includes(q.id);
+      const tag = q.tone === 'blame' ? `<span class="q-tone is-blame">Blaming</span>` : `<span class="q-tone is-kind">Respectful</span>`;
+      return `<button type="button" class="q-btn" data-op-q="${q.id}" ${done ? 'disabled' : ''}><span>${q.prompt}</span><span style="display:flex; gap:0.4rem; align-items:center;">${tag}<span class="q-mark">${done ? 'Asked' : 'Ask'}</span></span></button>`;
+    }).join('')}
       </div></div>
     `;
     $$('[data-op-q]', body).forEach(btn => {
@@ -1357,13 +1363,13 @@ function renderBoard() {
     : pool.length === 0
       ? `<div class="slot-empty">All clues placed!</div>`
       : pool.map(id => {
-          const ev = EVIDENCE[id];
-          return `<button type="button" class="ev-pin-card ${sugar.selectedCardId === id ? 'is-selected' : ''}" draggable="true" data-card-id="${id}">
+        const ev = EVIDENCE[id];
+        return `<button type="button" class="ev-pin-card ${sugar.selectedCardId === id ? 'is-selected' : ''}" draggable="true" data-card-id="${id}">
             <span class="ev-pin-card-head"><span class="ev-pin-cat">${ev.category}</span></span>
             <span class="ev-pin-title">${ev.title}</span>
             <span class="ev-pin-sum">${ev.summary}</span>
           </button>`;
-        }).join('');
+      }).join('');
   $$('.ev-pin-card[data-card-id]', poolEl).forEach(card => {
     card.addEventListener('click', () => { sugar.selectedCardId = sugar.selectedCardId === card.dataset.cardId ? null : card.dataset.cardId; sfx.click(); renderBoard(); });
     card.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', card.dataset.cardId); sugar.selectedCardId = card.dataset.cardId; });
@@ -1438,8 +1444,8 @@ function handleReportSubmit(e) {
   else if (cause === 'operator-overload' || party === 'night-operator') outcomeKey = 'overload';
   else if (cause === 'bad-heat-treatment' || party === 'steel-supplier' || fix === 'harder-steel') outcomeKey = 'material';
 
-  let accuracy = (cOk ? 35 : 0) + (pOk ? 20 : 0) + (fOk ? 25 : 0) + Math.min(12, citations.filter(id => ['ev-visual','ev-drawing','ev-jobcard','ev-stress','ev-sem','ev-logbook'].includes(id)).length * 4);
-  if (sugar.board.root.some(id => ['ev-drawing','ev-jobcard','ev-logbook'].includes(id)) && sugar.board.mechanism.some(id => ['ev-visual','ev-stress','ev-sem','ev-fracture-sample'].includes(id))) accuracy += 8;
+  let accuracy = (cOk ? 35 : 0) + (pOk ? 20 : 0) + (fOk ? 25 : 0) + Math.min(12, citations.filter(id => ['ev-visual', 'ev-drawing', 'ev-jobcard', 'ev-stress', 'ev-sem', 'ev-logbook'].includes(id)).length * 4);
+  if (sugar.board.root.some(id => ['ev-drawing', 'ev-jobcard', 'ev-logbook'].includes(id)) && sugar.board.mechanism.some(id => ['ev-visual', 'ev-stress', 'ev-sem', 'ev-fracture-sample'].includes(id))) accuracy += 8;
   accuracy = Math.min(100, accuracy);
   const spent = CASE_CONFIG.budgetTotal - sugar.budgetLeft;
   const costScore = Math.max(25, Math.min(100, 100 - Math.round((spent / CASE_CONFIG.budgetTotal) * 35) + (sugar.completedTests.includes('test-visual') ? 5 : 0)));
